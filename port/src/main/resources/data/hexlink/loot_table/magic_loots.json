@@ -1,0 +1,42 @@
+{
+  "type": "minecraft:chest",
+  "pools": [
+    {
+      "entries": [
+        {
+          "weight": 30,
+          "type": "minecraft:loot_table",
+          "value": "hexlink:tablet"
+        },
+        {
+          "weight": 1,
+          "quality": 5,
+          "type": "minecraft:loot_table",
+          "value": "hexlink:philosophical"
+        },
+        {
+          "weight": 8,
+          "quality": 3,
+          "type": "minecraft:loot_table",
+          "value": "hexlink:crystals"
+        },
+        {
+          "weight": 1,
+          "quality": 5,
+          "type": "minecraft:loot_table",
+          "value": "hexlink:haunted"
+        },
+        {
+          "weight": 7,
+          "type": "minecraft:loot_table",
+          "value": "hexlink:pigment"
+        }
+      ],
+      "rolls": {
+        "type": "minecraft:uniform",
+        "max": 3.0,
+        "min": -1.0
+      }
+    }
+  ]
+}

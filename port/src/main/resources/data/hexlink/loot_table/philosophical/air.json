@@ -1,0 +1,51 @@
+{
+  "pools": [
+    {
+      "rolls": {
+        "type": "minecraft:constant",
+        "value": 1
+      },
+      "entries": [
+        {
+          "type": "minecraft:item",
+          "name": "hexlink:philosophical_crystal",
+          "modifier": {
+            "type": "minecraft:set_components",
+            "components": {
+              "hexlink:crystal_spirits": [
+                {
+                  "type": "hexlink:special",
+                  "value": "hexlink:air_element"
+                },
+                {
+                  "type": "hexlink:potion",
+                  "value": "minecraft:slow_falling"
+                }
+              ]
+            }
+          }
+        },
+        {
+          "type": "minecraft:item",
+          "name": "hexlink:philosophical_crystal",
+          "modifier": {
+            "type": "minecraft:set_components",
+            "components": {
+              "hexlink:crystal_spirits": [
+                {
+                  "type": "hexlink:potion",
+                  "value": "minecraft:levitation"
+                },
+                {
+                  "type": "hexlink:potion",
+                  "value": "minecraft:slow_falling"
+                }
+              ]
+            }
+          }
+        }
+      ]
+    }
+  ],
+  "type": "minecraft:chest"
+}

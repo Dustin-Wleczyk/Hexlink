@@ -1,0 +1,55 @@
+{
+  "pools": [
+    {
+      "rolls": {
+        "type": "minecraft:constant",
+        "value": 1
+      },
+      "entries": [
+        {
+          "type": "minecraft:item",
+          "name": "hexlink:philosophical_crystal",
+          "modifier": {
+            "type": "minecraft:set_components",
+            "components": {
+              "hexlink:crystal_spirits": [
+                {
+                  "type": "hexlink:item",
+                  "value": "minecraft:bow"
+                },
+                {
+                  "type": "hexlink:entity",
+                  "value": "minecraft:arrow"
+                }
+              ]
+            }
+          }
+        },
+        {
+          "type": "minecraft:item",
+          "name": "hexlink:philosophical_crystal",
+          "modifier": {
+            "type": "minecraft:set_components",
+            "components": {
+              "hexlink:crystal_spirits": [
+                {
+                  "type": "hexlink:item",
+                  "value": "minecraft:bone_meal"
+                },
+                {
+                  "type": "hexlink:item",
+                  "value": "minecraft:wooden_hoe"
+                },
+                {
+                  "type": "hexlink:item",
+                  "value": "minecraft:wheat_seeds"
+                }
+              ]
+            }
+          }
+        }
+      ]
+    }
+  ],
+  "type": "minecraft:chest"
+}

@@ -1,0 +1,26 @@
+{
+  "type": "modonomicon:content",
+  "id": "hexcasting:patterns/hexlink_readwrite",
+  "category": "hexcasting:patterns",
+  "name": "hexlink.entry.readwrite",
+  "icon": {"id": "hexlink:tablet"},
+  "sort_number": 9,
+  "x": 0,
+  "y": 0,
+  "condition": {
+    "type": "hexcasting:guide_visibility",
+    "flag": "",
+    "advancement": "hexcasting:root"
+  },
+  "hide_while_locked": false,
+  "pages": [
+    {
+      "type": "hexcasting:pattern",
+      "id": "hexlink:write_spell",
+      "op_id": "hexlink:write_spell",
+      "input": "guide.hexlink.readwrite.input",
+      "output": "",
+      "text": "hexlink.page.write_spell"
+    }
+  ]
+}

@@ -1,0 +1,48 @@
+{
+  "type": "modonomicon:content",
+  "id": "hexcasting:items/hexlink_mixed_pigment",
+  "category": "hexcasting:items",
+  "icon": {
+    "id": "hexlink:mixed_pigment"
+  },
+  "name": "item.hexlink.mixed_pigment",
+  "sort_number": 49,
+  "x": 0,
+  "y": 0,
+  "condition": {
+    "type": "hexcasting:guide_visibility",
+    "advancement": "hexcasting:root",
+    "flag": "mod:hexlink"
+  },
+  "hide_while_locked": false,
+  "pages": [
+    {
+      "type": "modonomicon:spotlight",
+      "id": "pigment",
+      "item": {
+        "id": "hexlink:mixed_pigment"
+      },
+      "text": "guide.hexlink.mixed_pigment",
+      "title": "",
+      "condition": {
+        "type": "hexcasting:guide_visibility",
+        "advancement": "hexcasting:root",
+        "flag": "mod:hexlink"
+      }
+    },
+    {
+      "type": "modonomicon:crafting_recipe",
+      "id": "recipes",
+      "recipe_id_1": "hexlink:mixed_pigment",
+      "recipe_id_2": "hexlink:mixed_pigment2",
+      "text": "",
+      "title1": "",
+      "title2": "",
+      "condition": {
+        "type": "hexcasting:guide_visibility",
+        "advancement": "hexcasting:root",
+        "flag": "mod:hexlink"
+      }
+    }
+  ]
+}

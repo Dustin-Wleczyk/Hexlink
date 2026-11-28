@@ -1,0 +1,15 @@
+{
+  "type": "minecraft:crafting_shaped",
+  "key": {
+    "A": "hexcasting:amethyst_dust",
+    "B": "minecraft:stone"
+  },
+  "pattern": [
+    " A ",
+    "BBB"
+  ],
+  "result": {
+    "id": "hexlink:tablet"
+  },
+  "category": "equipment"
+}

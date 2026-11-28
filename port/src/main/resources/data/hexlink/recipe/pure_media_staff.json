@@ -1,0 +1,16 @@
+{
+  "type": "minecraft:crafting_shaped",
+  "key": {
+    "I": "minecraft:amethyst_shard",
+    "#": "hexcasting:edified_planks",
+    "X": "hexcasting:charged_amethyst"
+  },
+  "pattern": [
+    " IX",
+    " #I",
+    "I  "
+  ],
+  "result": {
+    "id": "hexlink:pure_media_staff"
+  }
+}

@@ -1,0 +1,17 @@
+{
+  "type": "minecraft:crafting_shaped",
+  "key": {
+    "#": "minecraft:phantom_membrane",
+    "I": "minecraft:diamond",
+    "H": "hexlink:small_bag"
+  },
+  "pattern": [
+    " I ",
+    "#H#",
+    "###"
+  ],
+  "result": {
+    "id": "hexlink:medium_bag"
+  },
+  "category": "equipment"
+}

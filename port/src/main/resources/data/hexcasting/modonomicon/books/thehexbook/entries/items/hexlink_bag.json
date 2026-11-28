@@ -1,0 +1,131 @@
+{
+  "category": "hexcasting:items",
+  "condition": {
+    "advancement": "hexcasting:root",
+    "flag": "mod:hexlink",
+    "type": "hexcasting:guide_visibility"
+  },
+  "hide_while_locked": true,
+  "icon": {
+    "id": "hexlink:medium_bag"
+  },
+  "id": "hexcasting:items/hexlink_bag",
+  "load_condition": {
+    "mod_id": "hexlink",
+    "type": "modonomicon:mod_loaded"
+  },
+  "name": "hexlink.page.bag",
+  "pages": [
+    {
+      "condition": {
+        "advancement": "hexcasting:root",
+        "flag": "mod:hexlink",
+        "type": "hexcasting:guide_visibility"
+      },
+      "id": "page_0",
+      "text": "guide.hexlink.items.bag.0.text",
+      "title": "",
+      "type": "modonomicon:text"
+    },
+    {
+      "condition": {
+        "advancement": "hexcasting:root",
+        "flag": "mod:hexlink",
+        "type": "hexcasting:guide_visibility"
+      },
+      "id": "page_1",
+      "recipe_id_1": "hexlink:small_bag",
+      "text": "guide.hexlink.items.bag.1.text",
+      "title1": "",
+      "type": "modonomicon:crafting_recipe"
+    },
+    {
+      "condition": {
+        "advancement": "hexcasting:root",
+        "flag": "mod:hexlink",
+        "type": "hexcasting:guide_visibility"
+      },
+      "id": "page_2",
+      "recipe_id_1": "hexlink:medium_bag",
+      "text": "guide.hexlink.items.bag.2.text",
+      "title1": "",
+      "type": "modonomicon:crafting_recipe"
+    },
+    {
+      "condition": {
+        "advancement": "hexcasting:root",
+        "flag": "mod:hexlink",
+        "type": "hexcasting:guide_visibility"
+      },
+      "id": "page_3",
+      "recipe_id_1": "hexlink:big_bag",
+      "text": "guide.hexlink.items.bag.3.text",
+      "title1": "",
+      "type": "modonomicon:crafting_recipe"
+    },
+    {
+      "condition": {
+        "advancement": "hexcasting:root",
+        "flag": "mod:hexlink",
+        "type": "hexcasting:guide_visibility"
+      },
+      "id": "page_4",
+      "recipe_id_1": "hexlink:tablet",
+      "text": "guide.hexlink.items.bag.4.text",
+      "title1": "",
+      "type": "modonomicon:crafting_recipe"
+    },
+    {
+      "condition": {
+        "advancement": "hexcasting:root",
+        "flag": "mod:hexlink",
+        "type": "hexcasting:guide_visibility"
+      },
+      "id": "page_5",
+      "item": {
+        "components": {
+          "hexlink:crystal_spirits": [
+            {
+              "type": "hexlink:entity",
+              "value": "minecraft:blaze"
+            }
+          ]
+        },
+        "id": "hexlink:philosophical_crystal"
+      },
+      "text": "guide.hexlink.items.bag.5.text",
+      "title": "",
+      "type": "modonomicon:spotlight"
+    },
+    {
+      "condition": {
+        "advancement": "hexcasting:root",
+        "flag": "mod:hexlink",
+        "type": "hexcasting:guide_visibility"
+      },
+      "id": "page_6",
+      "item": {
+        "components": {
+          "hexlink:crystal_spirits": [
+            {
+              "type": "hexlink:entity",
+              "value": "minecraft:zombie"
+            },
+            {
+              "type": "hexlink:block",
+              "value": "minecraft:fire"
+            }
+          ]
+        },
+        "id": "hexlink:haunted_crystal"
+      },
+      "text": "guide.hexlink.items.bag.6.text",
+      "title": "",
+      "type": "modonomicon:spotlight"
+    }
+  ],
+  "sort_number": 100,
+  "type": "modonomicon:content",
+  "x": 0,
+  "y": 0
+}

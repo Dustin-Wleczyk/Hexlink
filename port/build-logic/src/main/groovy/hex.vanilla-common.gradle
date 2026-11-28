@@ -1,0 +1,58 @@
+plugins {
+    id 'java-library'
+    id 'net.neoforged.moddev'
+}
+
+java.toolchain.languageVersion = JavaLanguageVersion.of(25)
+neoForge { neoFormVersion = '26.3-1' }
+
+repositories {
+    maven { url = rootProject.file(providers.gradleProperty('hexLocalMaven').getOrElse('.local-maven')) }
+    mavenCentral()
+}
+
+configurations {
+    pinnedHex { transitive = false }
+}
+
+dependencies {
+    pinnedHex "at.petrak.hexcasting:hexcasting:${providers.gradleProperty('hexcasting_version').get()}"
+}
+
+// Keep the API class bytes and Kotlin metadata from the pinned artifact. Exclude
+// loader-linked API classes (including their nested types) and all mod content.
+def hexCompileApi = tasks.register('hexCompileApi', Zip) {
+    def hexJar = configurations.pinnedHex.elements.map { artifacts ->
+        if (artifacts.size() != 1) {
+            throw new GradleException("Expected exactly one pinned Hex archive")
+        }
+        artifacts.iterator().next().asFile
+    }
+    inputs.file(hexJar)
+    archiveFileName = 'hex-compile-api.jar'
+    destinationDirectory = layout.buildDirectory.dir('compile-api')
+    duplicatesStrategy = DuplicatesStrategy.FAIL
+    from({ zipTree(hexJar.get()) }) {
+        include 'at/petrak/hexcasting/api/**/*.class', 'META-INF/*.kotlin_module'
+        eachFile {
+            if (path.endsWith('.class') &&
+                new String(file.bytes, java.nio.charset.StandardCharsets.ISO_8859_1).find(
+                    /(?:net[\/.](?:neoforged|minecraftforge|fabricmc)|dev[\/.]architectury|org[\/.]spongepowered[\/.]asm)/)) {
+                exclude()
+            }
+        }
+        includeEmptyDirs = false
+    }
+}
+dependencies {
+    compileOnly files(hexCompileApi.flatMap { it.archiveFile })
+}
+
+// The production module processes these resources once with the NeoForge resources.
+sourceSets.main.resources.setSrcDirs([])
+
+// NeoForm uses mergetool to create the vanilla binary. Its distribution
+// annotations are outside the addon compile and runtime boundary.
+[configurations.compileClasspath, configurations.runtimeClasspath].each {
+    it.exclude group: 'net.neoforged', module: 'mergetool'
+}

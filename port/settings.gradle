@@ -1,0 +1,21 @@
+pluginManagement { repositories { gradlePluginPortal() } }
+rootProject.name = 'hexlink'
+includeBuild('build-logic')
+
+
+
+def supplied = providers.gradleProperty('hexLocalMaven').orNull
+if (supplied == null || !new File(supplied).isAbsolute()) {
+    throw new GradleException('Pass an absolute -PhexLocalMaven path for the verified export repository')
+}
+def localRepo = new File(supplied)
+def locked = new groovy.json.JsonSlurper().parse(file('dependency-lock.json'))
+locked.each { item ->
+    def input = new File(localRepo, item.path)
+    def digest = java.security.MessageDigest.getInstance('SHA-256')
+    input.withInputStream { stream -> digest.update(stream.bytes) }
+    if (digest.digest().encodeHex().toString() != item.sha256) {
+        throw new GradleException("Maven input digest differs for ${item.coordinate} at ${item.path}")
+    }
+}
+

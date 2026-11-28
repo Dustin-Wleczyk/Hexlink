@@ -1,0 +1,13 @@
+{
+  "condition": {
+    "mod_id": "hexlink",
+    "type": "modonomicon:mod_loaded"
+  },
+  "description": "guide.hexlink.patterns.spirits.0.category_description",
+  "display_mode": "index",
+  "icon": {
+    "texture": "hexlink:textures/icon/spirit.png"
+  },
+  "name": "hexlink.category.spirits",
+  "sort_number": 100
+}

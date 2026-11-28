@@ -1,0 +1,50 @@
+{
+  "category": "hexcasting:patterns/spirits",
+  "condition": {
+    "advancement": "hexcasting:root",
+    "flag": "mod:hexlink",
+    "type": "hexcasting:guide_visibility"
+  },
+  "hide_while_locked": true,
+  "icon": {
+    "id": "hexlink:vortex"
+  },
+  "id": "hexcasting:patterns/spirits/hexlink_other",
+  "load_condition": {
+    "mod_id": "hexlink",
+    "type": "modonomicon:mod_loaded"
+  },
+  "name": "hexlink.page.spirit_other",
+  "pages": [
+    {
+      "condition": {
+        "advancement": "hexcasting:root",
+        "flag": "mod:hexlink",
+        "type": "hexcasting:guide_visibility"
+      },
+      "id": "hexlink:spirit_vortex",
+      "input": "guide.hexlink.patterns.spirits.other.0.input",
+      "op_id": "hexlink:spirit_vortex",
+      "output": "",
+      "text": "guide.hexlink.patterns.spirits.other.0.text",
+      "type": "hexcasting:pattern"
+    },
+    {
+      "condition": {
+        "advancement": "hexcasting:root",
+        "flag": "mod:hexlink",
+        "type": "hexcasting:guide_visibility"
+      },
+      "id": "hexlink:spirit_look",
+      "input": "guide.hexlink.patterns.spirits.other.1.input",
+      "op_id": "hexlink:spirit_look",
+      "output": "guide.hexlink.patterns.spirits.other.1.output",
+      "text": "guide.hexlink.patterns.spirits.other.1.text",
+      "type": "hexcasting:pattern"
+    }
+  ],
+  "sort_number": 4,
+  "type": "modonomicon:content",
+  "x": 0,
+  "y": 0
+}

@@ -1,0 +1,7 @@
+plugins { id 'hex.acceptance' }
+version = '3.0.0+26.3.1'
+
+sourceSets.main.kotlin.srcDir('src/client/kotlin')
+dependencies {
+    compileOnly files(new File(providers.gradleProperty('hexLocalMaven').get(), 'build-only/emi-port-forward-2.0.2+26.3+neoforge.jar'))
+}

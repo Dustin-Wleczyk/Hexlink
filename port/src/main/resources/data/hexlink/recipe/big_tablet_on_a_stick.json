@@ -1,0 +1,16 @@
+{
+  "type": "minecraft:crafting_shaped",
+  "key": {
+    "I": "minecraft:stick",
+    "X": "hexlink:big_tablet",
+    "O": "hexcasting:charged_amethyst"
+  },
+  "pattern": [
+    " IX",
+    " OI",
+    "I  "
+  ],
+  "result": {
+    "id": "hexlink:big_tablet_on_a_stick"
+  }
+}

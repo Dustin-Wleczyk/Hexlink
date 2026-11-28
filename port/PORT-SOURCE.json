@@ -1,0 +1,17 @@
+{
+  "upstream": "https://github.com/Jempasam/Hexlink.git",
+  "pinned_revision": "97094d11dc171242ede15e65e7b03229733b0738",
+  "original_notice_files": {
+    "LICENSE": "b4cb679898706dc9dcb0abe36221f97d27c5861623f9c6b7a7fb6177a7e5fd43"
+  },
+  "target": {
+    "minecraft": "26.3",
+    "neoforge": "26.3.0.98",
+    "java": 25
+  },
+  "reference_rc3_jar": "hexlink-3.0.0+26.3.1.dev.sha256-fc7a572feaa8.jar",
+  "reference_rc3_sha256": "fc7a572feaa840f6040743945b9d618a6eee27711f79b482aa3e3a3c74068060",
+  "upstream_author_attribution": "Sam (2023)",
+  "locked_input_manifest": "dependency-lock.json",
+  "additional_packaged_notices": []
+}

@@ -1,0 +1,13 @@
+modLoader="javafml"
+loaderVersion="[4,)"
+license="MIT"
+[[mods]]
+modId="hexlink_acceptance"
+version="1"
+displayName="Hexlink Acceptance"
+[[dependencies.hexlink_acceptance]]
+modId="hexlink"
+type="required"
+versionRange="[3.0.0+26.3.1]"
+ordering="AFTER"
+side="SERVER"

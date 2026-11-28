@@ -1,0 +1,44 @@
+plugins { id 'hex.addon' }
+
+sourceSets { acceptance {
+ compileClasspath += sourceSets.main.output + sourceSets.main.compileClasspath
+ runtimeClasspath += sourceSets.main.output + sourceSets.main.runtimeClasspath
+} }
+configurations { acceptanceImplementation.extendsFrom implementation }
+tasks.register('acceptanceJar', Jar) {
+ archiveClassifier = 'acceptance'
+ from sourceSets.acceptance.output
+}
+def profile = providers.gradleProperty('acceptanceProfile').getOrElse('acceptance-server')
+if (!(profile ==~ /acceptance-server(?:-[a-z0-9]+)*/)) throw new GradleException('Use an isolated acceptance-server profile name')
+def acceptanceDir = layout.buildDirectory.dir(profile)
+def serverPort = providers.gradleProperty("${project.name}.acceptancePort").getOrElse('25682')
+neoForge.runs {
+ acceptanceServer {
+  server()
+  loadedMods = []
+  gameDirectory = acceptanceDir
+  programArguments.addAll('--nogui', '--port', serverPort)
+ }
+}
+tasks.register('stageAcceptance', Copy) {
+ from tasks.named('jar')
+ from tasks.named('acceptanceJar')
+ into acceptanceDir.map { it.dir('mods') }
+}
+tasks.named('runAcceptanceServer') {
+ dependsOn 'stageAcceptance'
+ doFirst {
+  def dir = acceptanceDir.get().asFile
+  def eula = new File(dir, 'eula.txt')
+  if (!eula.exists()) eula.text = 'eula=true\n'
+  def properties = new File(dir, 'server.properties')
+  if (!properties.exists()) properties.text = "server-ip=127.0.0.1\nserver-port=${serverPort}\nonline-mode=true\nlevel-name=addon-disposable\nlevel-type=minecraft:flat\ngenerate-structures=false\nview-distance=2\nsimulation-distance=2\n"
+  new File(dir, 'expected-token.txt').text = UUID.randomUUID().toString()
+ }
+ doLast {
+  def expected = acceptanceDir.get().file('expected-token.txt').asFile.text
+  def result = acceptanceDir.get().file('acceptance-result.txt').asFile
+  if (!result.exists() || result.text != "PASS ${expected}") throw new GradleException('Acceptance fixture did not report PASS for this exact launch')
+ }
+}

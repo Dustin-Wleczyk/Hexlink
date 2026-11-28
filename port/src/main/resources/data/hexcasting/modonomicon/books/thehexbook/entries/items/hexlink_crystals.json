@@ -1,0 +1,165 @@
+{
+  "category": "hexcasting:items",
+  "condition": {
+    "advancement": "hexcasting:root",
+    "flag": "mod:hexlink",
+    "type": "hexcasting:guide_visibility"
+  },
+  "hide_while_locked": true,
+  "icon": {
+    "id": "hexlink:crystal"
+  },
+  "id": "hexcasting:items/hexlink_crystals",
+  "load_condition": {
+    "mod_id": "hexlink",
+    "type": "modonomicon:mod_loaded"
+  },
+  "name": "hexlink.page.crystals",
+  "pages": [
+    {
+      "condition": {
+        "advancement": "hexcasting:root",
+        "flag": "mod:hexlink",
+        "type": "hexcasting:guide_visibility"
+      },
+      "id": "page_0",
+      "text": "guide.hexlink.items.crystals.0.text",
+      "title": "",
+      "type": "modonomicon:text"
+    },
+    {
+      "condition": {
+        "advancement": "hexcasting:root",
+        "flag": "mod:hexlink",
+        "type": "hexcasting:guide_visibility"
+      },
+      "id": "page_1",
+      "item": {
+        "components": {
+          "hexlink:extractor": "hexlink:block"
+        },
+        "id": "hexlink:crystal"
+      },
+      "text": "guide.hexlink.items.crystals.1.text",
+      "title": "",
+      "type": "modonomicon:spotlight"
+    },
+    {
+      "condition": {
+        "advancement": "hexcasting:root",
+        "flag": "mod:hexlink",
+        "type": "hexcasting:guide_visibility"
+      },
+      "id": "page_2",
+      "item": {
+        "components": {
+          "hexlink:extractor": "hexlink:potion"
+        },
+        "id": "hexlink:crystal"
+      },
+      "text": "guide.hexlink.items.crystals.2.text",
+      "title": "",
+      "type": "modonomicon:spotlight"
+    },
+    {
+      "condition": {
+        "advancement": "hexcasting:root",
+        "flag": "mod:hexlink",
+        "type": "hexcasting:guide_visibility"
+      },
+      "id": "page_3",
+      "item": {
+        "components": {
+          "hexlink:extractor": "hexlink:item"
+        },
+        "id": "hexlink:crystal"
+      },
+      "text": "guide.hexlink.items.crystals.3.text",
+      "title": "",
+      "type": "modonomicon:spotlight"
+    },
+    {
+      "condition": {
+        "advancement": "hexcasting:root",
+        "flag": "mod:hexlink",
+        "type": "hexcasting:guide_visibility"
+      },
+      "id": "page_4",
+      "item": {
+        "components": {
+          "hexlink:extractor": "hexlink:entity"
+        },
+        "id": "hexlink:crystal"
+      },
+      "text": "guide.hexlink.items.crystals.4.text",
+      "title": "",
+      "type": "modonomicon:spotlight"
+    },
+    {
+      "condition": {
+        "advancement": "hexcasting:root",
+        "flag": "mod:hexlink",
+        "type": "hexcasting:guide_visibility"
+      },
+      "id": "page_5",
+      "item": {
+        "components": {
+          "hexlink:extractor": "hexlink:enchantment"
+        },
+        "id": "hexlink:crystal"
+      },
+      "text": "guide.hexlink.items.crystals.5.text",
+      "title": "",
+      "type": "modonomicon:spotlight"
+    },
+    {
+      "condition": {
+        "advancement": "hexcasting:root",
+        "flag": "mod:hexlink",
+        "type": "hexcasting:guide_visibility"
+      },
+      "id": "page_6",
+      "item": {
+        "components": {
+          "hexlink:extractor": "hexlink:everything"
+        },
+        "id": "hexlink:crystal"
+      },
+      "text": "guide.hexlink.items.crystals.6.text",
+      "title": "",
+      "type": "modonomicon:spotlight"
+    },
+    {
+      "type": "modonomicon:spotlight",
+      "id": "haunted",
+      "item": {
+        "id": "hexlink:haunted_crystal"
+      },
+      "title": "",
+      "text": "guide.hexlink.crystals.haunted",
+      "condition": {
+        "advancement": "hexcasting:root",
+        "flag": "mod:hexlink",
+        "type": "hexcasting:guide_visibility"
+      }
+    },
+    {
+      "type": "modonomicon:spotlight",
+      "id": "philosophical",
+      "item": {
+        "id": "hexlink:philosophical_crystal"
+      },
+      "title": "",
+      "text": "guide.hexlink.crystals.philosophical",
+      "condition": {
+        "advancement": "hexcasting:root",
+        "flag": "mod:hexlink",
+        "type": "hexcasting:guide_visibility"
+      }
+    }
+  ],
+  "sort_number": 100,
+  "type": "modonomicon:content",
+  "x": 0,
+  "y": 0
+}

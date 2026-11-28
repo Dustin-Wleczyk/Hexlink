@@ -1,0 +1,138 @@
+{
+  "type": "minecraft:chest",
+  "pools": [
+    {
+      "rolls": 1,
+      "entries": [
+        {
+          "type": "minecraft:item",
+          "name": "hexlink:mixed_pigment",
+          "modifier": {
+            "type": "minecraft:set_components",
+            "components": {
+              "minecraft:custom_name": {
+                "text": "Creeper Pigment"
+              },
+              "hexlink:mixed_pigment_colors": {
+                "first": 39424,
+                "second": 11008
+              }
+            }
+          }
+        },
+        {
+          "type": "minecraft:item",
+          "name": "hexlink:mixed_pigment",
+          "modifier": {
+            "type": "minecraft:set_components",
+            "components": {
+              "minecraft:custom_name": {
+                "text": "Enderman Pigment"
+              },
+              "hexlink:mixed_pigment_colors": {
+                "first": 723464,
+                "second": 10816203
+              }
+            }
+          }
+        },
+        {
+          "type": "minecraft:item",
+          "name": "hexlink:mixed_pigment",
+          "modifier": {
+            "type": "minecraft:set_components",
+            "components": {
+              "minecraft:custom_name": {
+                "text": "Spider Pigment"
+              },
+              "hexlink:mixed_pigment_colors": {
+                "first": 723464,
+                "second": 12388864
+              }
+            }
+          }
+        },
+        {
+          "type": "minecraft:item",
+          "name": "hexlink:mixed_pigment",
+          "modifier": {
+            "type": "minecraft:set_components",
+            "components": {
+              "minecraft:custom_name": {
+                "text": "Dimentionnal Pigment"
+              },
+              "hexlink:mixed_pigment_colors": {
+                "first": 723464,
+                "second": 16777215
+              }
+            }
+          }
+        },
+        {
+          "type": "minecraft:item",
+          "name": "hexlink:mixed_pigment",
+          "modifier": {
+            "type": "minecraft:set_components",
+            "components": {
+              "minecraft:custom_name": {
+                "text": "Zombie Pigment"
+              },
+              "hexlink:mixed_pigment_colors": {
+                "first": 4683741,
+                "second": 6468206
+              }
+            }
+          }
+        },
+        {
+          "type": "minecraft:item",
+          "name": "hexlink:mixed_pigment",
+          "modifier": {
+            "type": "minecraft:set_components",
+            "components": {
+              "minecraft:custom_name": {
+                "text": "Fiery Pigment"
+              },
+              "hexlink:mixed_pigment_colors": {
+                "first": 15576064,
+                "second": 12007458
+              }
+            }
+          }
+        },
+        {
+          "type": "minecraft:item",
+          "name": "hexlink:mixed_pigment",
+          "modifier": {
+            "type": "minecraft:set_components",
+            "components": {
+              "minecraft:custom_name": {
+                "text": "Flowery Pigment"
+              },
+              "hexlink:mixed_pigment_colors": {
+                "first": 5427266,
+                "second": 15878548
+              }
+            }
+          }
+        },
+        {
+          "type": "minecraft:item",
+          "name": "hexlink:mixed_pigment",
+          "modifier": {
+            "type": "minecraft:set_components",
+            "components": {
+              "minecraft:custom_name": {
+                "text": "Oyster Pigment"
+              },
+              "hexlink:mixed_pigment_colors": {
+                "first": 13494271,
+                "second": 6537727
+              }
+            }
+          }
+        }
+      ]
+    }
+  ]
+}

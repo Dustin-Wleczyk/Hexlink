@@ -1,0 +1,17 @@
+{
+  "category": "hexcasting:patterns",
+  "category_to_open": "hexcasting:patterns/spirits",
+  "condition": {
+    "mod_id": "hexlink",
+    "type": "modonomicon:mod_loaded"
+  },
+  "icon": {
+    "texture": "hexlink:textures/icon/spirit.png"
+  },
+  "id": "hexcasting:patterns/category_spirits",
+  "name": "hexlink.category.spirits",
+  "sort_number": 100,
+  "type": "modonomicon:category_link",
+  "x": 0,
+  "y": 0
+}

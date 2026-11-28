@@ -1,0 +1,14 @@
+{
+  "name": "Item",
+  "color": [10190986, 8552596],
+
+  "nodes": [
+    ["ANY",
+      [
+        {"node": "hexlink:item_predicate", "tag": "hexlink:stack_sized"},
+        {"node": "hexlink:item", "useDurability": true}
+      ],
+      "hexlink:item"
+    ]
+  ]
+}

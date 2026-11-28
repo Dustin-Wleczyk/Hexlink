@@ -1,0 +1,16 @@
+{
+  "model": {
+    "type": "minecraft:model",
+    "model": "hexlink:item/mixed_pigment",
+    "tints": [
+      {
+        "type": "hexlink:mixed_pigment",
+        "layer": 0
+      },
+      {
+        "type": "hexlink:mixed_pigment",
+        "layer": 1
+      }
+    ]
+  }
+}

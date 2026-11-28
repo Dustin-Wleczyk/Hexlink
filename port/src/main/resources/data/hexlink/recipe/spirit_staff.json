@@ -1,0 +1,16 @@
+{
+  "type": "minecraft:crafting_shaped",
+  "key": {
+    "I": "minecraft:stick",
+    "X": "hexlink:crystal",
+    "O": "hexcasting:charged_amethyst"
+  },
+  "pattern": [
+    " IO",
+    " XI",
+    "I  "
+  ],
+  "result": {
+    "id": "hexlink:spirit_staff"
+  }
+}

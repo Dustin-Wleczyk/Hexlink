@@ -1,0 +1,62 @@
+plugins {
+ id 'java-library'
+ id 'org.jetbrains.kotlin.jvm'
+ id 'net.neoforged.moddev'
+}
+group = 'org.hexcasting.addons'
+java.toolchain.languageVersion = JavaLanguageVersion.of(25)
+kotlin { jvmToolchain(25) }
+repositories {
+ maven { url = rootProject.file(providers.gradleProperty('hexLocalMaven').getOrElse('.local-maven')) }
+ mavenCentral()
+ maven { url = 'https://thedarkcolour.github.io/KotlinForForge/' }
+}
+neoForge {
+ version = '26.3.0.98'
+ mods { "${project.name}" { sourceSet sourceSets.main } }
+}
+dependencies {
+ implementation "at.petrak.hexcasting:hexcasting:${providers.gradleProperty('hexcasting_version').get()}"
+ implementation 'thedarkcolour:kotlinforforge-neoforge:6.4.0'
+}
+tasks.withType(Jar).configureEach { from('LICENSE') }
+
+// The same content-addressed build input travels with detached guide owners.
+ext.convertHexGuide = { String owner ->
+    def guideInputs = rootProject.file('guide-inputs')
+    def converter = new File(guideInputs, 'convert_hex_guide.py')
+    def baseManifest = new File(guideInputs, 'base-manifest.json')
+    def lock = new File(guideInputs, 'lock.json')
+    def output = layout.buildDirectory.dir('generated/modonomicon-guide')
+    def manifest = layout.buildDirectory.file('reports/modonomicon-guide.json')
+    tasks.named('processResources', ProcessResources) {
+        inputs.files(converter, baseManifest, lock)
+        outputs.dir(output)
+        outputs.file(manifest)
+        doLast {
+            def expected = new groovy.json.JsonSlurper().parse(lock)
+            [converter, baseManifest].each { file ->
+                def digest = java.security.MessageDigest.getInstance('SHA-256').digest(file.bytes).encodeHex().toString()
+                if (digest != expected[file.name]) throw new GradleException("Hex guide input digest differs for ${file.name}")
+            }
+            def generated = output.get().asFile
+            if (generated.exists() && !generated.deleteDir()) {
+                throw new GradleException("Cannot clear generated Hex guide directory ${generated}")
+            }
+            def command = ['python3', converter, owner, destinationDir, generated,
+                manifest.get().asFile, '--base-manifest', baseManifest].collect { it.toString() }
+            def process = new ProcessBuilder(command).redirectErrorStream(true).start()
+            def diagnostics = process.inputStream.getText('UTF-8')
+            if (process.waitFor() != 0) {
+                throw new GradleException("Hex guide conversion failed for ${owner}\n${diagnostics}")
+            }
+            def targetRoot = destinationDir.toPath()
+            def generatedRoot = generated.toPath()
+            generated.eachFileRecurse(groovy.io.FileType.FILES) { file ->
+                def target = targetRoot.resolve(generatedRoot.relativize(file.toPath()))
+                java.nio.file.Files.createDirectories(target.parent)
+                java.nio.file.Files.copy(file.toPath(), target, java.nio.file.StandardCopyOption.REPLACE_EXISTING)
+            }
+        }
+    }
+}

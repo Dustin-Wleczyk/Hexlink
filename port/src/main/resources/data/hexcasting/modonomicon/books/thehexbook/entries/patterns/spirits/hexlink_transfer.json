@@ -1,0 +1,98 @@
+{
+  "category": "hexcasting:patterns/spirits",
+  "condition": {
+    "advancement": "hexcasting:root",
+    "flag": "mod:hexlink",
+    "type": "hexcasting:guide_visibility"
+  },
+  "hide_while_locked": true,
+  "icon": {
+    "components": {
+      "hexlink:souls": [
+        {
+          "count": 1,
+          "spirit": {
+            "type": "hexlink:entity",
+            "value": "minecraft:magma_cube"
+          }
+        }
+      ]
+    },
+    "id": "hexlink:small_bag"
+  },
+  "id": "hexcasting:patterns/spirits/hexlink_transfer",
+  "load_condition": {
+    "mod_id": "hexlink",
+    "type": "modonomicon:mod_loaded"
+  },
+  "name": "hexcasting.spell.hexlink:spirit_transfer",
+  "pages": [
+    {
+      "condition": {
+        "advancement": "hexcasting:root",
+        "flag": "mod:hexlink",
+        "type": "hexcasting:guide_visibility"
+      },
+      "id": "page_0",
+      "text": "guide.hexlink.patterns.spirits.transfer.0.text",
+      "title": "",
+      "type": "modonomicon:text"
+    },
+    {
+      "condition": {
+        "advancement": "hexcasting:root",
+        "flag": "mod:hexlink",
+        "type": "hexcasting:guide_visibility"
+      },
+      "id": "hexlink:spirit_transfer",
+      "input": "guide.hexlink.patterns.spirits.transfer.1.input",
+      "op_id": "hexlink:spirit_transfer",
+      "output": "",
+      "text": "guide.hexlink.patterns.spirits.transfer.1.text",
+      "type": "hexcasting:pattern"
+    },
+    {
+      "condition": {
+        "advancement": "hexcasting:root",
+        "flag": "mod:hexlink",
+        "type": "hexcasting:guide_visibility"
+      },
+      "id": "hexlink:spirit_transfer_look",
+      "input": "guide.hexlink.patterns.spirits.transfer.2.input",
+      "op_id": "hexlink:spirit_transfer_look",
+      "output": "guide.hexlink.patterns.spirits.transfer.2.output",
+      "text": "guide.hexlink.patterns.spirits.transfer.2.text",
+      "type": "hexcasting:pattern"
+    },
+    {
+      "condition": {
+        "advancement": "hexcasting:root",
+        "flag": "mod:hexlink",
+        "type": "hexcasting:guide_visibility"
+      },
+      "id": "hexlink:spirit_transfer_look_all",
+      "input": "guide.hexlink.patterns.spirits.transfer.3.input",
+      "op_id": "hexlink:spirit_transfer_look_all",
+      "output": "guide.hexlink.patterns.spirits.transfer.3.output",
+      "text": "guide.hexlink.patterns.spirits.transfer.3.text",
+      "type": "hexcasting:pattern"
+    },
+    {
+      "condition": {
+        "advancement": "hexcasting:root",
+        "flag": "mod:hexlink",
+        "type": "hexcasting:guide_visibility"
+      },
+      "id": "hexlink:spirit_transfer_count",
+      "input": "guide.hexlink.patterns.spirits.transfer.4.input",
+      "op_id": "hexlink:spirit_transfer_count",
+      "output": "guide.hexlink.patterns.spirits.transfer.4.output",
+      "text": "guide.hexlink.patterns.spirits.transfer.4.text",
+      "type": "hexcasting:pattern"
+    }
+  ],
+  "sort_number": 2,
+  "type": "modonomicon:content",
+  "x": 0,
+  "y": 0
+}

@@ -1,0 +1,57 @@
+{
+  "category": "hexcasting:items",
+  "condition": {
+    "advancement": "hexcasting:root",
+    "flag": "mod:hexlink",
+    "type": "hexcasting:guide_visibility"
+  },
+  "hide_while_locked": true,
+  "icon": {
+    "id": "hexlink:vortex"
+  },
+  "id": "hexcasting:items/hexlink_vortex",
+  "load_condition": {
+    "mod_id": "hexlink",
+    "type": "modonomicon:mod_loaded"
+  },
+  "name": "hexlink.page.vortex",
+  "pages": [
+    {
+      "associated_items": [
+        {
+          "id": "hexlink:vortex"
+        }
+      ],
+      "condition": {
+        "advancement": "hexcasting:root",
+        "flag": "mod:hexlink",
+        "type": "hexcasting:guide_visibility"
+      },
+      "id": "page_0",
+      "item": {
+        "id": "hexlink:vortex"
+      },
+      "text": "guide.hexlink.items.vortex.0.text",
+      "title": "",
+      "type": "modonomicon:spotlight"
+    },
+    {
+      "condition": {
+        "advancement": "hexcasting:root",
+        "flag": "mod:hexlink",
+        "type": "hexcasting:guide_visibility"
+      },
+      "id": "page_1",
+      "item": {
+        "id": "hexlink:big_tablet"
+      },
+      "text": "guide.hexlink.items.vortex.1.text",
+      "title": "",
+      "type": "modonomicon:spotlight"
+    }
+  ],
+  "sort_number": 100,
+  "type": "modonomicon:content",
+  "x": 0,
+  "y": 0
+}

@@ -1,0 +1,17 @@
+{
+  "type": "minecraft:crafting_shaped",
+  "key": {
+    "#": "minecraft:leather",
+    "I": "hexcasting:charged_amethyst",
+    "H": "hexlink:tablet"
+  },
+  "pattern": [
+    " I ",
+    "#H#",
+    "###"
+  ],
+  "result": {
+    "id": "hexlink:small_bag"
+  },
+  "category": "equipment"
+}

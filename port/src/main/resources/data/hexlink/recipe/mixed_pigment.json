@@ -1,0 +1,14 @@
+{
+  "type": "hexlink:mixed_pigment",
+  "group": "hexlink:mixed_pigment",
+  "ingredients": [
+    "hexcasting:amethyst_dust",
+    "hexcasting:amethyst_dust",
+    "hexcasting:amethyst_dust",
+    "hexcasting:amethyst_dust",
+    "#c:dyes"
+  ],
+  "result": {
+    "id": "hexlink:mixed_pigment"
+  }
+}

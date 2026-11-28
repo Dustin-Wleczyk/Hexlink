@@ -1,0 +1,10 @@
+/.gradle/
+/.kotlin/
+**/build/
+**/.gradle/
+**/.kotlin/
+/.local-maven/
+/run/
+.DS_Store
+__pycache__/
+*.pyc
