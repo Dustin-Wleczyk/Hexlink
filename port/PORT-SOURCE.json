@@ -9,6 +9,7 @@
     "neoforge": "26.3.0.98",
     "java": 25
   },
+  "neoforge_compatibility": "[26.3.0.98,26.3.0.102]",
   "reference_rc3_jar": "hexlink-3.0.0+26.3.1.dev.sha256-fc7a572feaa8.jar",
   "reference_rc3_sha256": "fc7a572feaa840f6040743945b9d618a6eee27711f79b482aa3e3a3c74068060",
   "upstream_author_attribution": "Sam (2023)",

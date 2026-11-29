@@ -1,15 +1,15 @@
 [
   {
     "scope": "pinned-base",
-    "coordinate": "at.petrak.hexcasting:hexcasting:1.0.0-dev.551b2deca384",
-    "path": "at/petrak/hexcasting/hexcasting/1.0.0-dev.551b2deca384/hexcasting-1.0.0-dev.551b2deca384.jar",
-    "sha256": "551b2deca384a831e313b2edeb4b32c225855ae9ed24adde4951932311bdc91f"
+    "coordinate": "at.petrak.hexcasting:hexcasting:1.0.0+26.3.r34.e4eb6b46ee9b",
+    "path": "at/petrak/hexcasting/hexcasting/1.0.0+26.3.r34.e4eb6b46ee9b/hexcasting-1.0.0+26.3.r34.e4eb6b46ee9b.jar",
+    "sha256": "e4eb6b46ee9b307ce553542f155f564f3e7b27260ee5ea892a71d88c6d9f519e"
   },
   {
     "scope": "pinned-base",
-    "coordinate": "at.petrak.hexcasting:hexcasting:1.0.0-dev.551b2deca384",
-    "path": "at/petrak/hexcasting/hexcasting/1.0.0-dev.551b2deca384/hexcasting-1.0.0-dev.551b2deca384.pom",
-    "sha256": "0c715be5e90ca42a64c26230c53e548bbabe56832ed2cfca5aea934956088dba"
+    "coordinate": "at.petrak.hexcasting:hexcasting:1.0.0+26.3.r34.e4eb6b46ee9b",
+    "path": "at/petrak/hexcasting/hexcasting/1.0.0+26.3.r34.e4eb6b46ee9b/hexcasting-1.0.0+26.3.r34.e4eb6b46ee9b.pom",
+    "sha256": "75933bc29a5414cd78965e98ddcf9eb65dd0cef38ccc49d670e2ae7011df9412"
   },
   {
     "coordinate": "file:emi-port-forward-2.0.2+26.3+neoforge.jar",
