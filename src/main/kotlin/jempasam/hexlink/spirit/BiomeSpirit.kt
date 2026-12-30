@@ -1,215 +1,177 @@
 package jempasam.hexlink.spirit
 
-import jempasam.hexlink.HexlinkMod
-import net.minecraft.block.Blocks
-import net.minecraft.entity.Entity
-import net.minecraft.entity.SpawnGroup
-import net.minecraft.entity.SpawnReason
-import net.minecraft.entity.player.PlayerEntity
-import net.minecraft.nbt.NbtElement
-import net.minecraft.nbt.NbtString
-import net.minecraft.server.world.ServerWorld
-import net.minecraft.text.Text
-import net.minecraft.util.Identifier
-import net.minecraft.util.Util
-import net.minecraft.util.math.BlockPos
-import net.minecraft.util.math.Vec3d
-import net.minecraft.util.math.Vec3i
-import net.minecraft.util.math.random.Random
-import net.minecraft.util.registry.BuiltinRegistries
-import net.minecraft.util.registry.RegistryEntry
-import net.minecraft.util.registry.RegistryEntryList
-import net.minecraft.util.registry.RegistryKey
-import net.minecraft.world.biome.Biome
-import net.minecraft.world.gen.feature.ConfiguredFeature
-import net.minecraft.world.gen.feature.FeaturePlacementContext
-import net.minecraft.world.gen.feature.PlacedFeature
-import net.minecraft.world.gen.placementmodifier.PlacementModifierType
-import java.util.*
+import at.petrak.hexcasting.api.casting.eval.CastingEnvironment
+import at.petrak.hexcasting.forge.casting.SpellPermissions
+import com.google.gson.JsonArray
+import com.google.gson.JsonObject
+import com.google.gson.JsonPrimitive
+import com.mojang.logging.LogUtils
+import net.minecraft.core.BlockPos
+import net.minecraft.core.registries.BuiltInRegistries
+import net.minecraft.core.registries.Registries
+import net.minecraft.resources.Identifier
+import net.minecraft.resources.ResourceKey
+import net.minecraft.server.level.ServerLevel
+import net.minecraft.server.level.ServerPlayer
+import net.minecraft.util.RandomSource
+import net.minecraft.world.attribute.EnvironmentAttributes
+import net.minecraft.world.entity.Entity
+import net.minecraft.world.entity.EntitySpawnReason
+import net.minecraft.world.entity.MobCategory
+import net.minecraft.world.item.BlockItem
+import net.minecraft.world.item.ItemStack
+import net.minecraft.world.level.WorldGenLevel
+import net.minecraft.world.level.biome.Biome
+import net.minecraft.world.level.block.Block
+import net.minecraft.world.level.block.Blocks
+import net.minecraft.world.level.block.state.BlockState
+import net.minecraft.world.level.chunk.ChunkGenerator
+import net.minecraft.world.level.levelgen.placement.BiomeFilter
+import net.minecraft.world.level.levelgen.placement.PlacedFeature
+import net.minecraft.world.level.levelgen.placement.PlacementContext
+import java.util.Optional
 
+internal object BiomeSpirit {
+    private const val PLACEMENT_DISTANCE_SQUARED = 400.0
+    private const val FEATURE_ATTEMPTS = 5
+    private val logger = LogUtils.getLogger()
 
-class BiomeSpirit(val biome: RegistryEntry<Biome>): Spirit{
+    fun at(level: ServerLevel, pos: BlockPos): SpiritKey? = level.getBiome(pos).unwrapKey().orElse(null)
+        ?.let { SpiritKey(SpiritKey.Family.BIOME, it.identifier()) }
 
-    companion object{
-        const val VALIDATION_SQUARE_DISTANCE=400.0f // Distance of 20
-        const val MAX_TRY_COUNT=5
-    }
+    fun resolve(level: ServerLevel, key: SpiritKey): Biome? =
+        level.registryAccess().lookupOrThrow(Registries.BIOME)
+            .get(ResourceKey.create(Registries.BIOME, key.value)).orElse(null)?.value()
 
-    fun placeAll(world: ServerWorld, center: BlockPos, positions: List<BlockPos>, feature: ConfiguredFeature<*,*>, rand: Random): Int{
-        if(positions.isEmpty())return 0
+    fun canManifest(env: CastingEnvironment, origin: BlockPos): Boolean =
+        env.world.hasChunkAt(origin) && env.canEditBlockAt(origin) && env.canEditBlockAt(origin.above()) &&
+            env.world.getBlockState(origin.above()).isAir
 
-        var spawnCount=0
-        var minx=Int.MAX_VALUE
-        var miny=Int.MAX_VALUE
-        var minz=Int.MAX_VALUE
-        var maxx=Int.MIN_VALUE
-        var maxy=Int.MIN_VALUE
-        var maxz=Int.MIN_VALUE
-        for(pos in positions){
-            if(pos.x<minx)minx=pos.x
-            if(pos.y<miny)miny=pos.y
-            if(pos.z<minz)minz=pos.z
-            if(pos.x>maxx)maxx=pos.x
-            if(pos.y>maxy)maxy=pos.y
-            if(pos.z>maxz)maxz=pos.z
-        }
-
-        val offset=Vec3i(
-                center.x-(minx+(maxx-minx)/2),
-                center.y-(miny+(maxy-miny)/2),
-                center.z-(minz+(maxz-minz)/2)
-        )
-
-        for(spawnPos in positions){
-            val squareDistance=spawnPos.getSquaredDistance(center)
-            if(squareDistance< VALIDATION_SQUARE_DISTANCE){
-                if(feature.generate(world, world.chunkManager.chunkGenerator, rand, spawnPos.add(offset)))
-                    spawnCount++
-            }
-        }
-
-        return spawnCount
-    }
-
-    fun generateFeature(world: ServerWorld, startPos: BlockPos, feature: PlacedFeature, rand: Random): Boolean{
-        val placements=feature.placementModifiers
-        val configured=feature.feature.value()
-
-        // Get structure positions
-        var positions= listOf(startPos)
-        val context=FeaturePlacementContext(world, world.chunkManager.chunkGenerator, Optional.of(feature))
-        for(placement in placements){
-            val newpositions=mutableListOf<BlockPos>()
-            if(placement.type!= PlacementModifierType.BIOME){
-                for(pos in positions){
-                    for(newpos in placement.getPositions(context, rand, pos)){
-                        newpositions.add(newpos)
+    fun manifest(biome: Biome, env: CastingEnvironment, position: BlockPos, count: Int) {
+        val world = env.world
+        val level = CastingWorldGenLevel(world, env)
+        val random = world.random
+        val generator = world.chunkSource.generator
+        for (group in biome.generationSettings.features()) {
+            if (group.size() == 0) continue
+            repeat(count) {
+                val radius = count - 1
+                val start = position.offset(random.nextIntBetweenInclusive(-radius, radius + 1), 0,
+                    random.nextIntBetweenInclusive(-radius, radius + 1))
+                val selection = random.nextInt(group.size())
+                for (attempt in 0 until FEATURE_ATTEMPTS) {
+                    val feature = group[(selection + attempt) % group.size()]
+                    try {
+                        if (placeFeature(level, generator, start, feature.value(), random)) break
+                    } catch (exception: RuntimeException) {
+                        logger.warn("Could not manifest biome feature {} at {}", feature, start, exception)
+                        break
                     }
                 }
-                positions=newpositions
-                if(positions.isEmpty())break
             }
         }
 
-        // Try Spawning Features
-        val spawnCount=placeAll(world, startPos, positions, configured, rand)
-        return spawnCount>1
-    }
-
-    fun generateRandomFeature(world: ServerWorld, pos: BlockPos, features: RegistryEntryList<PlacedFeature>, rand: Random): Boolean{
-        var tryCount=0
-        var selected=rand.nextInt(features.size())
-        while(tryCount< MAX_TRY_COUNT){
-            val feature=features.get(selected%features.size())
-            HexlinkMod.logger.info("Try "+feature.key.get())
-            if(generateFeature(world, pos, feature.value(), rand)){
-                HexlinkMod.logger.info("Success with "+feature.key.get())
-                return true
-            }
-            selected++
-            tryCount++
-        }
-        return false
-    }
-
-    fun generateFeatures(world: ServerWorld, position: BlockPos, number: Int, rand: Random){
-        val groups=biome.value().generationSettings.features
-        if(groups.size==0)return
-        var seq=0
-        for(group in groups){
-            if(group.size()==0)continue
-            for(repetition in 0 until number){
-                val offsetSpace=number-1
-                val offset=Vec3i(
-                        rand.nextBetween(-offsetSpace,offsetSpace+1),
-                        0,
-                        rand.nextBetween(-offsetSpace,offsetSpace+1)
-                )
-                val finalPosition=position.add(offset)
-                if(!generateRandomFeature(world,finalPosition,group,rand))
-                    HexlinkMod.logger.info("Biome Spirit generation structure n$repetition of step $seq fail")
-                seq++
+        val above = position.above()
+        val spawnAttribute = EnvironmentAttributes.NATURAL_MOB_SPAWNS
+        val creatures = biome.modifiedEnvironmentAttributes.applyModifier(spawnAttribute, spawnAttribute.defaultValue())
+            .getMobsToSpawn(MobCategory.CREATURE).unwrap()
+        if (creatures.isNotEmpty()) {
+            repeat(count) {
+                val type = creatures[random.nextInt(creatures.size)].value().type()
+                if (level.ensureCanWrite(above)) type.spawn(world, above, EntitySpawnReason.SPAWNER)
             }
         }
+        if (biome.shouldSnow(level, above)) level.setBlock(above, Blocks.SNOW.defaultBlockState(), Block.UPDATE_ALL)
+        if (biome.shouldFreeze(level, above)) level.setBlock(above, Blocks.ICE.defaultBlockState(), Block.UPDATE_ALL)
     }
 
-    fun generateSnowAndIce(world: ServerWorld, position: BlockPos){
-        val finalpos=position.up()
-        if(biome.value().canSetSnow(world,finalpos)) world.setBlockState(finalpos,Blocks.SNOW.defaultState)
-        if(biome.value().canSetIce(world,finalpos)) world.setBlockState(finalpos,Blocks.ICE.defaultState)
+    private fun placeFeature(level: CastingWorldGenLevel, generator: ChunkGenerator, origin: BlockPos,
+                             placed: PlacedFeature, random: RandomSource): Boolean {
+        if (!level.ensureCanWrite(origin)) return false
+        val context = PlacementContext(level, generator, Optional.of(placed))
+        var candidates = listOf(origin)
+        for (modifier in placed.placement()) {
+            if (modifier is BiomeFilter) continue
+            val next = mutableListOf<BlockPos>()
+            for (candidate in candidates) modifier.modify(context, random, candidate) { next.add(it.immutable()) }
+            if (next.isEmpty()) return false
+            candidates = next
+        }
+        val middle = BlockPos(
+            candidates.minOf { it.x } + (candidates.maxOf { it.x } - candidates.minOf { it.x }) / 2,
+            candidates.minOf { it.y } + (candidates.maxOf { it.y } - candidates.minOf { it.y }) / 2,
+            candidates.minOf { it.z } + (candidates.maxOf { it.z } - candidates.minOf { it.z }) / 2
+        )
+        val offset = origin.subtract(middle)
+        var successes = 0
+        for (candidate in candidates) {
+            if (candidate.distSqr(origin) >= PLACEMENT_DISTANCE_SQUARED) continue
+            val target = candidate.offset(offset)
+            if (level.ensureCanWrite(target) && placed.feature().value().place(level, generator, random, target)) successes++
+        }
+        return successes > 1
     }
 
-    fun generateMob(world: ServerWorld, position: BlockPos, number: Int, rand: Random){
-        val finalpos=position.up()
-        val spawnEntries=biome.value().spawnSettings.getSpawnEntries(SpawnGroup.CREATURE).entries
-        if(spawnEntries.size==0)return
-        for(i in 0 until number){
-            val spawnEntry= spawnEntries[rand.nextInt(spawnEntries.size)]
-            spawnEntry.type.spawn(world,null,null,null, finalpos, SpawnReason.SPAWNER, false, false)
+    private class CastingWorldGenLevel(private val world: ServerLevel, private val env: CastingEnvironment) : WorldGenLevel by world {
+        private val player = env.castingEntity as? ServerPlayer
+
+        override fun ensureCanWrite(pos: BlockPos): Boolean = world.hasChunkAt(pos) && env.canEditBlockAt(pos)
+
+        override fun setBlock(pos: BlockPos, state: BlockState, flags: Int): Boolean =
+            setBlock(pos, state, flags, Block.UPDATE_LIMIT)
+
+        override fun setBlockAndUpdate(pos: BlockPos, state: BlockState): Boolean =
+            setBlock(pos, state, Block.UPDATE_ALL)
+
+        override fun setBlock(pos: BlockPos, state: BlockState, flags: Int, remaining: Int): Boolean {
+            if (!ensureCanWrite(pos)) return false
+            val previous = world.getBlockState(pos)
+            if (previous == state) return false
+            if (!previous.isAir && previous.block != state.block &&
+                !SpellPermissions.isBreakingAllowed(world, pos, previous, player)) return false
+            if (!state.isAir && !SpellPermissions.isPlacingAllowed(world, pos, ItemStack(state.block), player)) return false
+            return world.setBlock(pos, state, flags, remaining)
+        }
+
+        override fun removeBlock(pos: BlockPos, moving: Boolean): Boolean =
+            canRemove(pos) && world.removeBlock(pos, moving)
+
+        override fun destroyBlock(pos: BlockPos, drop: Boolean): Boolean = destroyBlock(pos, drop, null)
+
+        override fun destroyBlock(pos: BlockPos, drop: Boolean, entity: Entity?): Boolean =
+            destroyBlock(pos, drop, entity, Block.UPDATE_LIMIT)
+
+        override fun destroyBlock(pos: BlockPos, drop: Boolean, entity: Entity?, remaining: Int): Boolean =
+            canRemove(pos) && world.destroyBlock(pos, drop, entity, remaining)
+
+        private fun canRemove(pos: BlockPos): Boolean =
+            ensureCanWrite(pos) && SpellPermissions.isBreakingAllowed(world, pos, world.getBlockState(pos), player)
+
+        override fun addFreshEntity(entity: Entity): Boolean =
+            ensureCanWrite(entity.blockPosition()) && world.addFreshEntity(entity)
+
+        override fun addFreshEntityWithPassengers(entity: Entity) {
+            if (entity.selfAndPassengers.allMatch { ensureCanWrite(it.blockPosition()) })
+                world.addFreshEntityWithPassengers(entity)
         }
     }
 
-    fun generateAll(world: ServerWorld, position: BlockPos, number: Int){
-        val rand=Random.create()
-        generateFeatures(world,position,number,rand)
-        generateMob(world,position,number,rand)
-        generateSnowAndIce(world,position)
+    data class ExtractionRule(val items: Set<Identifier>, val invert: Boolean) {
+        fun accepts(stack: ItemStack): Boolean = !stack.isEmpty && stack.item !is BlockItem &&
+            (BuiltInRegistries.ITEM.getKey(stack.item) in items) != invert
     }
 
-
-
-    override fun manifestAt(caster: PlayerEntity, world: ServerWorld, position: Vec3d, count: Int): Spirit.Manifestation {
-        if(!world.getBlockState(BlockPos(position).up()).isAir)
-            return Spirit.NONE_MANIFESTATION
-        else
-            return Spirit.Manifestation(1,count){
-                generateAll(world, BlockPos(position), it)
-            }
-    }
-
-    override fun manifestIn(caster: PlayerEntity, world: ServerWorld, entity: Entity, count: Int): Spirit.Manifestation {
-        return manifestAt(caster,world,entity.pos.add(0.0,-0.5,0.0),count)
-    }
-
-
-
-    override fun lookAt(caster: PlayerEntity, world: ServerWorld, position: Vec3d): Boolean {
-        return world.getBiome(BlockPos(position)).value()==biome.value()
-    }
-
-    override fun lookIn(caster: PlayerEntity, world: ServerWorld, entity: Entity): Boolean {
-        return lookAt(caster, world, entity.pos)
-    }
-
-    override fun getColor(): Int = biome.value().foliageColor
-
-    override fun getName(): Text
-        = Text.translatable(Util.createTranslationKey("biome", biome.key.get().value))
-
-    override fun equals(other: Any?): Boolean = other is BiomeSpirit && other.biome==biome
-
-    override fun hashCode(): Int = biome.hashCode()
-
-
-    override fun serialize(): NbtElement {
-        return NbtString.of(biome.key.get().value.toString())
-    }
-
-    override fun getType(): Spirit.SpiritType<*> = Type
-
-    object Type: Spirit.SpiritType<BiomeSpirit>{
-        override fun getName(): Text = Text.translatable("hexlink.spirit.biome")
-
-        override fun deserialize(nbt: NbtElement): BiomeSpirit? {
-            if(nbt is NbtString){
-                val biome=BuiltinRegistries.BIOME.getEntry(RegistryKey.of(BuiltinRegistries.BIOME.key,Identifier(nbt.asString())))
-                if(biome.isEmpty)return null
-                return BiomeSpirit(biome.get())
-            }
+    fun parseExtraction(nodes: JsonArray): ExtractionRule? {
+        if (nodes.size() != 3 || nodes[1] != JsonPrimitive("hexlink:item") || nodes[2] != JsonPrimitive("hexlink:biome"))
             return null
+        val predicate = nodes[0] as? JsonObject ?: return null
+        if (predicate.get("node") != JsonPrimitive("hexlink:item_predicate")) return null
+        val items = predicate.get("items") as? JsonArray ?: return null
+        val ids = items.map { raw ->
+            if (raw !is JsonPrimitive || !raw.isString) return null
+            Identifier.tryParse(raw.asString) ?: return null
         }
+        val invert = (predicate.get("not") as? JsonPrimitive)?.takeIf { it.isBoolean }?.asBoolean ?: false
+        return ExtractionRule(ids.toSet(), invert)
     }
-
-
-
 }

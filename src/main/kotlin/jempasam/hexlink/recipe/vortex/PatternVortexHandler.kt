@@ -1,218 +1,214 @@
 package jempasam.hexlink.recipe.vortex
 
-import com.google.gson.JsonObject
-import com.google.gson.JsonParseException
-import jempasam.hexlink.recipe.vortex.BurningVortexHandler.PARSER
-import jempasam.hexlink.spirit.ItemSpirit
-import jempasam.hexlink.spirit.Spirit
-import jempasam.hexlink.spirit.inout.SpiritHelper
-import jempasam.hexlink.utils.asNBT
-import net.minecraft.entity.player.PlayerEntity
-import net.minecraft.inventory.CraftingInventory
-import net.minecraft.item.Item
-import net.minecraft.item.ItemStack
-import net.minecraft.recipe.Ingredient
-import net.minecraft.recipe.RecipeManager
-import net.minecraft.recipe.RecipeType
-import net.minecraft.recipe.ShapedRecipe
-import net.minecraft.screen.ScreenHandler
-import net.minecraft.server.world.ServerWorld
-import net.minecraft.util.JsonHelper
-import kotlin.math.max
+import com.mojang.datafixers.util.Either
+import com.mojang.serialization.Codec
+import com.mojang.serialization.DataResult
+import com.mojang.serialization.codecs.RecordCodecBuilder
+import jempasam.hexlink.Hexlink
+import jempasam.hexlink.entity.block.HexVortexBlockEntity
+import jempasam.hexlink.spirit.SpiritKey
+import net.minecraft.core.registries.Registries
+import net.minecraft.network.codec.ByteBufCodecs
+import net.minecraft.resources.Identifier
+import net.minecraft.server.level.ServerLevel
+import net.minecraft.world.item.Item
+import net.minecraft.world.item.ItemStack
+import net.minecraft.world.item.ItemStackTemplate
+import net.minecraft.world.item.crafting.CraftingInput
+import net.minecraft.world.item.crafting.PlacementInfo
+import net.minecraft.world.item.crafting.Recipe
+import net.minecraft.world.item.crafting.RecipeBookCategories
+import net.minecraft.world.item.crafting.RecipeMap
+import net.minecraft.world.item.crafting.RecipeSerializer
+import net.minecraft.world.item.crafting.RecipeType
+import net.minecraft.world.item.crafting.display.RecipeDisplay
+import net.minecraft.world.item.crafting.display.ShapedCraftingRecipeDisplay
+import net.minecraft.world.item.crafting.display.ShapelessCraftingRecipeDisplay
+import net.minecraft.world.item.crafting.display.SlotDisplay
+import net.minecraft.world.item.crafting.display.SlotDisplayContext
+import net.minecraft.world.level.Level
+import net.neoforged.bus.api.IEventBus
+import net.neoforged.neoforge.common.NeoForge
+import net.neoforged.neoforge.event.OnDatapackSyncEvent
+import net.neoforged.neoforge.registries.DeferredRegister
 
-class PatternVortexHandler : AbstractVortexHandler {
-
-
-    private val recipe_manager=RecipeManager.createCachedMatchGetter(RecipeType.CRAFTING)
-
-    private val pattern: List<Slot>
-    private val ingredientCount: Int
-    private val materialCount: Int
-    private val multiplier: Float
-    private val useDurability: Boolean
-    private val width: Int
-    private val height: Int
-    private val json: JsonObject
-
-
-    constructor(catalyzer: List<Spirit>, output: List<Spirit>, pattern: List<Slot>, width: Int, height: Int, useDurability: Boolean, multiplier: Float)
-        : super(catalyzer,output)
-    {
-        assert(pattern.size==3*3)
-        this.pattern=pattern
-        this.ingredientCount=pattern.maxOf { it.id }+1
-        this.materialCount=pattern.maxOf { it.mat }+1
-        this.useDurability=useDurability
-        this.multiplier=multiplier
-        this.width=width
-        this.height=height
-        this.json=JsonObject()
+/** The original catalyst and slot binding over the active native crafting registry. */
+class PatternVortexHandler private constructor(
+    private val catalyzer: List<SpiritKey>,
+    private val output: List<SpiritKey>,
+    private val pattern: List<List<Slot>>,
+    private val useDurability: Boolean,
+    private val multiplier: Float,
+) : Recipe<SimpleVortexHandler.SpiritInput> {
+    private val slots = pattern.flatten()
+    private val ingredientCount = slots.filterIsInstance<Slot.Input>().maxOfOrNull { it.index + 1 } ?: 0
+    private val bindingGroups by lazy {
+        val groups = mutableListOf<List<IndexedValue<Slot.Input>>>()
+        for ((position, slot) in slots.withIndex()) {
+            if (slot !is Slot.Input) continue
+            val related = groups.filter { group -> group.any { it.value.index == slot.index || it.value.material == slot.material } }
+            groups.removeAll(related.toSet())
+            groups.add(related.flatten() + IndexedValue(position, slot))
+        }
+        groups
     }
 
-    constructor(obj: JsonObject) : super(obj)
-    {
-        var width=-1
-        this.pattern=mutableListOf()
-        val patternLines=JsonHelper.getArray(obj,"pattern")
-        for(line in patternLines){
-            val line=line.asJsonArray
-            if(width==-1)width=line.size()
-            else if(width!=line.size())throw JsonParseException("Invalid pattern shape")
-            for(slot in line){
-                val slot=slot.asJsonObject
-                if(slot.size()==0)pattern.add(NoneSlot())
-                else{
-                    val input=slot.get("input")?.asInt
-                    if(input!=null){
-                        val mat=slot.get("mat")?.asInt ?: 0
-                        if(input<0)throw JsonParseException("Input slot input id below 0")
-                        if(mat<0)throw JsonParseException("Input slot mat id below 0")
-                        else pattern.add(InputSlot(input,mat))
-                    }
-                    else pattern.add(ItemStackSlot(ItemStack.fromNbt(slot.asNBT()).apply { count=1 }))
+    internal fun process(queue: List<SpiritKey>, level: ServerLevel): Pair<Int, List<SpiritKey>>? {
+        val consumed = catalyzer.size + ingredientCount
+        if (queue.size < consumed || queue.take(catalyzer.size) != catalyzer) return null
+
+        // The upstream matcher requires the entire post-catalyst queue to carry item or block spirits.
+        val items = queue.drop(catalyzer.size).map { it.item() ?: return null }
+        val input = craftingInput(items) ?: return null
+        val recipe = level.recipeAccess().getRecipeFor(RecipeType.CRAFTING, input, level).orElse(null) ?: return null
+        return consumed to (craftedSpirits(recipe.value().assemble(input)) ?: return null)
+    }
+
+    private fun craftingInput(items: List<Item>): CraftingInput? {
+        val materials = arrayOfNulls<Item>(9)
+        val stacks = slots.map { slot ->
+            when (slot) {
+                is Slot.Input -> {
+                    val item = items[slot.index]
+                    val bound = materials[slot.material]
+                    if (bound != null && bound != item) return null
+                    materials[slot.material] = item
+                    item.defaultInstance
                 }
+                is Slot.Fixed -> slot.stack.withCount(1).create()
+                Slot.Empty -> ItemStack.EMPTY
             }
         }
-        this.width=width
-        this.height=patternLines.size()
-        this.ingredientCount=pattern.maxOf { it.id }+1
-        this.materialCount=pattern.maxOf { it.mat }+1
-        this.useDurability=JsonHelper.getBoolean(obj,"use_durability", false)
-        this.multiplier=JsonHelper.getFloat(obj, "multiplier", 1.0f)
-        this.json=obj
+        return CraftingInput.ofPositioned(pattern.first().size, pattern.size, stacks).input()
     }
 
-    override fun serialize(json: JsonObject) {
-        this.json.entrySet().forEach{ json.add(it.key,it.value)}
+    private fun craftedSpirits(crafted: ItemStack): List<SpiritKey>? {
+        if (crafted.isEmpty) return null
+
+        val count = maxOf(1, (crafted.count * multiplier).toInt()).toLong()
+        val durability = if (useDurability) maxOf(1, crafted.maxDamage) else 1
+        val produced = (count * durability).coerceAtMost(HexVortexBlockEntity.CAPACITY.toLong()).toInt()
+        val spirit = SpiritKey.ofItem(crafted.item)
+        return List(produced) { spirit } + output
     }
 
-    override fun findRealRecipe(ingredients: Collection<Spirit>, world: ServerWorld): AbstractVortexHandler.Recipe? {
-        if(ingredients.size >= ingredientCount){
-            val itemsIngredients=ingredients.map { SpiritHelper.asItem(it) }
-            if(itemsIngredients.all { it!=null }){
-                val nonnullItemsIngredients=itemsIngredients.map { it as Item }
+    data class Example(val recipeId: Identifier, val input: List<SpiritKey>, val output: List<SpiritKey>)
 
-                val materials= MutableList<Item?>(materialCount) { null }
-                val inventory=CraftingInventory(NONEHANDLE,width,height)
-                for(i in 0..<width*height){
-                    val stack=pattern[i].stack(nonnullItemsIngredients, materials)
-                    stack ?: return null
-                    inventory.setStack(i,stack)
+    fun examples(recipes: RecipeMap, level: Level): Sequence<Example> {
+        val context = SlotDisplayContext.fromLevel(level)
+        return recipes.byType(RecipeType.CRAFTING).asSequence().mapNotNull { row ->
+            row.value().display().asSequence().mapNotNull displayLoop@ { display ->
+                val ingredients = displaySlots(display) ?: return@displayLoop null
+                val items = exampleItems(ingredients.map { slot -> slot.resolveForStacks(context) }) ?: return@displayLoop null
+                val input = craftingInput(items) ?: return@displayLoop null
+                val actual = recipes.getRecipesFor(RecipeType.CRAFTING, input, level).findFirst().orElse(null)
+                if (actual?.id() != row.id()) return@displayLoop null
+                val result = craftedSpirits(actual.value().assemble(input)) ?: return@displayLoop null
+                Example(actual.id().identifier(), catalyzer + items.map(SpiritKey::ofItem), result.take(HexVortexBlockEntity.CAPACITY))
+            }.firstOrNull()
+        }
+    }
+
+    private fun displaySlots(display: RecipeDisplay): List<SlotDisplay>? = when (display) {
+        is ShapedCraftingRecipeDisplay ->
+            display.ingredients().takeIf { display.width() == pattern.first().size && display.height() == pattern.size }
+        is ShapelessCraftingRecipeDisplay ->
+            display.ingredients().takeIf { it.size <= slots.size }?.let { it + List(slots.size - it.size) { SlotDisplay.Empty.INSTANCE } }
+        else -> null
+    }
+
+    private fun exampleItems(choices: List<List<ItemStack>>): List<Item>? {
+        for ((position, slot) in slots.withIndex()) {
+            val allowed = choices[position]
+            if (slot == Slot.Empty && allowed.any { !it.isEmpty }) return null
+            if (slot is Slot.Fixed && allowed.none { it.item == slot.stack.create().item }) return null
+        }
+        val inputs = arrayOfNulls<Item>(ingredientCount)
+        for (group in bindingGroups) {
+            val allowed = group.map { entry -> choices[entry.index].filterNot(ItemStack::isEmpty).map(ItemStack::getItem).toSet() }
+            val item = allowed.reduce { left, right -> left intersect right }.firstOrNull() ?: return null
+            for (entry in group) inputs[entry.value.index] = item
+        }
+        // Unused input indices still need a concrete item spirit to fill the consumed queue.
+        val fallback = inputs.firstNotNullOfOrNull { it }
+        return inputs.map { it ?: fallback ?: return null }
+    }
+
+    override fun matches(input: SimpleVortexHandler.SpiritInput, level: Level): Boolean =
+        level is ServerLevel && process(input.spirits, level) != null
+    override fun assemble(input: SimpleVortexHandler.SpiritInput): ItemStack = ItemStack.EMPTY
+    override fun getType() = TYPE.get()
+    override fun getSerializer() = SERIALIZER.get()
+    override fun showNotification() = false
+    override fun group() = ""
+    override fun isSpecial() = true
+    override fun placementInfo() = PlacementInfo.NOT_PLACEABLE
+    override fun recipeBookCategory() = RecipeBookCategories.CRAFTING_MISC
+
+    private sealed interface Slot {
+        data class Input(val index: Int, val material: Int) : Slot
+        data class Fixed(val stack: ItemStackTemplate) : Slot
+        data object Empty : Slot
+    }
+
+    companion object {
+        private val inputSlot = RecordCodecBuilder.create<Slot.Input> { inst ->
+            inst.group(
+                Codec.intRange(0, 8).fieldOf("input").forGetter(Slot.Input::index),
+                Codec.intRange(0, 8).optionalFieldOf("mat", 0).forGetter(Slot.Input::material),
+            ).apply(inst) { index, material -> Slot.Input(index, material) }
+        }
+        private val emptySlot = Codec.unboundedMap(Codec.STRING, Codec.PASSTHROUGH).comapFlatMap(
+            { fields ->
+                if (fields.isEmpty()) DataResult.success(Slot.Empty)
+                else DataResult.error { "A pattern slot needs an input index, an item stack, or an empty object" }
+            },
+            { emptyMap() },
+        )
+        private val slot: Codec<Slot> = Codec.either(inputSlot, Codec.either(ItemStackTemplate.CODEC, emptySlot)).xmap(
+            { value -> value.map({ it }, { slot -> slot.map({ Slot.Fixed(it) }, { it }) }) },
+            { value ->
+                when (value) {
+                    is Slot.Input -> Either.left(value)
+                    is Slot.Fixed -> Either.right(Either.left(value.stack))
+                    Slot.Empty -> Either.right(Either.right(Slot.Empty))
                 }
-                val recipe=recipe_manager.getFirstMatch(inventory,world)
-                if(recipe.isPresent){
-                    val result=recipe.get().craft(inventory)
-                    var count= max(1,(result.count*multiplier).toInt())
-                    if(useDurability && result.maxDamage>0)count*=result.maxDamage
-                    if(!result.isEmpty)return Recipe(result.item, count, this, world)
-                }
+            },
+        )
+        private val grid = slot.listOf(1, 3).listOf(1, 3).validate { rows ->
+            if (rows.all { it.size == rows.first().size }) DataResult.success(rows)
+            else DataResult.error { "Pattern Vortex grid must be rectangular" }
+        }
+        private val multiplierCodec = Codec.FLOAT.validate { factor ->
+            if (factor.isFinite()) DataResult.success(factor)
+            else DataResult.error { "Pattern Vortex multiplier must be finite" }
+        }
+        private val codec = RecordCodecBuilder.mapCodec<PatternVortexHandler> { inst ->
+            inst.group(
+                SpiritKey.CODEC.listOf(0, 59).optionalFieldOf("catalyzer", emptyList()).forGetter { it.catalyzer },
+                SpiritKey.CODEC.listOf(0, 60).optionalFieldOf("result", emptyList()).forGetter { it.output },
+                grid.fieldOf("pattern").forGetter { it.pattern },
+                Codec.BOOL.optionalFieldOf("use_durability", false).forGetter { it.useDurability },
+                multiplierCodec.optionalFieldOf("multiplier", 1f).forGetter { it.multiplier },
+            ).apply(inst, ::PatternVortexHandler)
+        }.validate { recipe ->
+            if (recipe.catalyzer.size + recipe.ingredientCount in 1..HexVortexBlockEntity.CAPACITY)
+                DataResult.success(recipe)
+            else DataResult.error { "Pattern Vortex must consume between 1 and 60 spirits" }
+        }
+        private val types = DeferredRegister.create(Registries.RECIPE_TYPE, Hexlink.MOD_ID)
+        private val serializers = DeferredRegister.create(Registries.RECIPE_SERIALIZER, Hexlink.MOD_ID)
+        @JvmField val TYPE = types.register("vortex_pattern") { -> RecipeType.simple<PatternVortexHandler>(Hexlink.id("vortex_pattern")) }
+        private val SERIALIZER = serializers.register("pattern") { ->
+            RecipeSerializer(codec, ByteBufCodecs.fromCodecWithRegistries(codec.codec()))
+        }
+
+        internal fun register(bus: IEventBus) {
+            types.register(bus)
+            serializers.register(bus)
+            NeoForge.EVENT_BUS.addListener { event: OnDatapackSyncEvent ->
+                event.sendRecipes(TYPE.get(), RecipeType.CRAFTING)
             }
         }
-        return null
-    }
-
-    override fun getRealRecipesExamples(manager: RecipeManager): Sequence<Pair<List<HexVortexHandler.Ingredient>, List<Spirit>>>{
-        return sequence {
-            recipe_loop@ for (recipe in manager.listAllOfType(RecipeType.CRAFTING)) {
-                val materials = MutableList<Ingredient?>(materialCount) { null }
-                val input = MutableList<Ingredient?>(ingredientCount) { null }
-                val ingredients = recipe.ingredients
-
-                if(recipe is ShapedRecipe && recipe.width==width && recipe.height==height){
-                    for (i in pattern.indices) {
-                        val ingredient = ingredients[i]
-                        val slot = pattern.get(i)
-                        if(!slot.test(ingredient, input, materials))continue@recipe_loop
-                    }
-                }
-                else if(recipe !is ShapedRecipe && ingredients.size<=pattern.size){
-                    for(i in 0..<ingredients.size){
-                        val ingredient = ingredients[i]
-                        val slot = pattern.get(i)
-                        if(!slot.test(ingredient, input, materials))continue@recipe_loop
-                    }
-                    for(i in ingredients.size..<pattern.size){
-                        val slot = pattern.get(i)
-                        if(!slot.test(Ingredient.EMPTY, input, materials))continue@recipe_loop
-                    }
-                }
-                else continue@recipe_loop
-
-                val count= max(1,(recipe.output.count*multiplier).toInt())
-                yield(
-                        input.map { HexVortexHandler.Ingredient(it) }
-                                to List(count) { SpiritHelper.asSpirit(recipe.output.item) }
-                )
-            }
-        }
-    }
-
-    class Recipe(val item: Item, val count: Int, val handler: PatternVortexHandler, val world: ServerWorld): AbstractVortexHandler.Recipe(handler){
-
-        override fun realIngredientCount(): Int = handler.ingredientCount
-
-         override fun realMix(ingredients: Collection<Spirit>): List<Spirit> {
-            return mutableListOf<Spirit>()
-                    .also { for(i in 0..<count)it.add(ItemSpirit(item)) }
-        }
-    }
-
-    interface Slot{
-        val id: Int
-        val mat: Int
-        fun stack(items: List<Item>, mats: MutableList<Item?>): ItemStack?
-        fun test(stack: Ingredient, inputs: MutableList<Ingredient?>, mats: MutableList<Ingredient?>): Boolean
-    }
-
-    class ItemStackSlot(val stack: ItemStack): Slot {
-        override val id: Int=-1
-        override val mat: Int=-1
-        override fun stack(items: List<Item>, mats: MutableList<Item?>): ItemStack? = stack.copy()
-        override fun test(stack: Ingredient, inputs: MutableList<Ingredient?>, mats: MutableList<Ingredient?>): Boolean{
-            return stack.test(this.stack)
-        }
-    }
-
-    class InputSlot(override val id: Int, override  val mat: Int): Slot {
-        override fun stack(items: List<Item>, mats: MutableList<Item?>): ItemStack?{
-            assert(id>=0 && id<items.size)
-            if(mats[mat]==null){
-                mats[mat]=items[id]
-                return items[id].defaultStack
-            }
-            else if(mats[mat]==items[id])return items[id].defaultStack
-            else return null
-        }
-
-        override fun test(stack: Ingredient, inputs: MutableList<Ingredient?>, mats: MutableList<Ingredient?>): Boolean{
-            if((mats[mat]===null || stack==mats[mat]) && !stack.isEmpty){
-                mats[mat]=stack
-                inputs[id]=stack
-                return true
-            }
-            else return false
-        }
-    }
-
-    class NoneSlot: Slot {
-        override val id: Int=-1
-        override val mat: Int=-1
-        override fun stack(items: List<Item>, mats: MutableList<Item?>): ItemStack? = ItemStack.EMPTY
-        override fun test(stack: Ingredient, inputs: MutableList<Ingredient?>, mats: MutableList<Ingredient?>): Boolean = stack.isEmpty
-    }
-
-    object NONEHANDLE: ScreenHandler(null,-1){
-        override fun transferSlot(player: PlayerEntity?, index: Int): ItemStack
-            = ItemStack.EMPTY
-
-        override fun canUse(player: PlayerEntity?): Boolean
-            = true
-
-    }
-
-    override val parser get() = PARSER
-
-    object PARSER: HexVortexHandler.Parser<PatternVortexHandler> {
-        override fun parse(json: JsonObject): PatternVortexHandler = PatternVortexHandler(json)
     }
 }

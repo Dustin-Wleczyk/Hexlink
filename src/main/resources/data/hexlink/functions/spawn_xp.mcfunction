@@ -1,1 +1,0 @@
-summon minecraft:experience_orb ~ ~ ~ {Value: 6s}

@@ -1,39 +1,28 @@
 package jempasam.hexlink.operators.spells
 
-import at.petrak.hexcasting.api.spell.ParticleSpray
-import at.petrak.hexcasting.api.spell.RenderedSpell
-import at.petrak.hexcasting.api.spell.SpellAction
-import at.petrak.hexcasting.api.spell.casting.CastingContext
-import at.petrak.hexcasting.api.spell.getBlockPos
-import at.petrak.hexcasting.api.spell.iota.Iota
-import jempasam.hexlink.block.HexlinkBlocks
-import jempasam.hexlink.mishap.MishapCantMixAt
-import net.minecraft.entity.player.PlayerEntity
-import net.minecraft.server.world.ServerWorld
-import net.minecraft.util.math.BlockPos
-import net.minecraft.util.math.Vec3d
+import at.petrak.hexcasting.api.casting.ParticleSpray
+import at.petrak.hexcasting.api.casting.RenderedSpell
+import at.petrak.hexcasting.api.casting.castables.SpellAction
+import at.petrak.hexcasting.api.casting.eval.CastingEnvironment
+import at.petrak.hexcasting.api.casting.getBlockPos
+import at.petrak.hexcasting.api.casting.iota.Iota
+import at.petrak.hexcasting.api.casting.mishaps.MishapBadBlock
+import jempasam.hexlink.block.SpiritContainerBlock
+import net.minecraft.world.phys.Vec3
 
-//TODO Test Empty vortex summoning
-class OpVortexSpirit : SpellAction {
-    override val argc: Int
-        get() = 1
+internal object OpVortexSpirit : SpellAction {
+    override val argc = 1
 
-    override fun execute(args: List<Iota>, ctx: CastingContext): Triple<RenderedSpell, Int, List<ParticleSpray>> {
-        val pos=args.getBlockPos(0,1)
-        ctx.assertVecInRange(pos)
-        if(HexlinkBlocks.VORTEX.canAddAt(ctx.world,pos)){
-            return Triple(
-                    Spell(ctx.world, pos, ctx.caster),
-                    10,
-                    listOf(ParticleSpray.burst(Vec3d.ofCenter(pos),0.5,6))
-            )
-        }
-        else throw MishapCantMixAt()
-    }
-
-    class Spell(val world: ServerWorld, val pos: BlockPos, val caster: PlayerEntity): RenderedSpell{
-        override fun cast(ctx: CastingContext) {
-            HexlinkBlocks.VORTEX.addAt(world, pos)
-        }
+    override fun execute(args: List<Iota>, env: CastingEnvironment): SpellAction.Result {
+        val pos = args.getBlockPos(0, argc)
+        env.assertPosInRangeForEditing(pos)
+        val block = SpiritContainerBlock.VORTEX.get()
+        val state = env.world.getBlockState(pos)
+        if (!state.isAir && !state.`is`(block)) throw MishapBadBlock.of(pos, "replaceable")
+        return SpellAction.Result(object : RenderedSpell {
+            override fun cast(env: CastingEnvironment) {
+                if (env.world.getBlockState(pos).isAir) env.world.setBlockAndUpdate(pos, block.defaultBlockState())
+            }
+        }, 10, listOf(ParticleSpray.burst(Vec3.atCenterOf(pos), 0.5, 6)))
     }
 }

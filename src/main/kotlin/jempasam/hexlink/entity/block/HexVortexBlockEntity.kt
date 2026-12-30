@@ -1,184 +1,187 @@
 package jempasam.hexlink.entity.block
 
-import jempasam.hexlink.HexlinkRegistry
+import com.mojang.serialization.Codec
+import com.mojang.serialization.Dynamic
+
+import jempasam.hexlink.SpiritCount
 import jempasam.hexlink.block.SpiritContainerBlock
-import jempasam.hexlink.block.functionnality.BlockSpiritContainer
-import jempasam.hexlink.entity.HexlinkEntities
-import jempasam.hexlink.spirit.Spirit
-import jempasam.hexlink.spirit.bag.SpiritBag
-import jempasam.hexlink.spirit.inout.SpiritSource
-import jempasam.hexlink.spirit.inout.SpiritTarget
-import net.minecraft.block.Block
-import net.minecraft.block.BlockState
-import net.minecraft.block.entity.BlockEntity
-import net.minecraft.nbt.NbtCompound
-import net.minecraft.network.Packet
-import net.minecraft.network.listener.ClientPlayPacketListener
-import net.minecraft.network.packet.s2c.play.BlockEntityUpdateS2CPacket
-import net.minecraft.server.world.ServerWorld
-import net.minecraft.util.math.BlockPos
-import net.minecraft.world.World
-import kotlin.math.min
-import kotlin.random.Random
+import jempasam.hexlink.recipe.vortex.BurningVortexHandler
+import jempasam.hexlink.recipe.vortex.CompostingVortexHandler
+import jempasam.hexlink.recipe.vortex.ColorVortexHandler
+import jempasam.hexlink.recipe.vortex.SmeltingVortexHandler
+import jempasam.hexlink.recipe.vortex.PatternVortexHandler
+import jempasam.hexlink.recipe.vortex.SimpleVortexHandler
+import net.minecraft.core.BlockPos
+import net.minecraft.core.HolderLookup
+import net.minecraft.nbt.NbtOps
+import net.minecraft.nbt.Tag
+import net.minecraft.network.protocol.game.ClientboundBlockEntityDataPacket
+import jempasam.hexlink.spirit.SpiritKey
+import net.minecraft.server.level.ServerLevel
+import net.minecraft.world.level.block.Block
+import net.minecraft.world.level.block.entity.BlockEntity
+import net.minecraft.world.level.block.state.BlockState
+import net.minecraft.world.item.ItemStack
+import net.minecraft.world.level.storage.ValueInput
+import net.minecraft.world.level.storage.ValueOutput
+import net.minecraft.world.level.storage.loot.LootContext
+import net.minecraft.world.level.storage.loot.LootParams
+import net.minecraft.world.level.storage.loot.parameters.LootContextParams
+import net.minecraft.util.context.ContextKeySet
+import net.minecraft.world.phys.Vec3
+import net.neoforged.neoforge.common.loot.NeoForgeLootContextParams
+import java.util.Optional
 
+class HexVortexBlockEntity(pos: BlockPos, state: BlockState) :
+    BlockEntity(SpiritContainerBlock.VORTEX_ENTITY.get(), pos, state) {
 
-class HexVortexBlockEntity(pos: BlockPos, state: BlockState, val size: Int) : BlockEntity(HexlinkEntities.HEX_VORTEX, pos, state), SpiritSource, SpiritTarget, BlockSpiritContainer{
+    private val input = mutableListOf<SpiritKey>()
+    private val output = mutableListOf<SpiritKey>()
+    private var loading = 0
+    private var age = -40
+    private var archivedQueues: ArchivedQueues? = null
 
+    internal fun remaining() = if (archivedQueues == null) CAPACITY - input.size - output.size else 0
+    internal fun count(spirit: SpiritKey) = input.count { it == spirit } + output.count { it == spirit }
 
-    companion object{
-        const val LOADING_TIME=20
-        const val MAX_AGE=20*60
-        const val START_TIME=60
+    internal fun spirits(): List<SpiritCount> =
+        (input + output).groupingBy { it }.eachCount().map { SpiritCount(it.key, it.value) }
 
-        const val CRAFT_SUCCEED_STATUS=260401
+    internal fun last(): SpiritKey? = output.lastOrNull() ?: input.lastOrNull()
+
+    internal fun adjust(spirit: SpiritKey, amount: Int) {
+        if (amount > 0) {
+            check(amount <= remaining())
+            repeat(amount) { input.add(spirit) }
+            loading = 0
+        } else {
+            check(-amount <= count(spirit))
+            repeat(-amount) { if (!removeNewest(output, spirit)) removeNewest(input, spirit) }
+        }
+        age = 0
+        updated()
     }
 
-    private fun craft(world: ServerWorld): Boolean{
-        val inputs=SpiritBag(input)
-        inputs.pushBack(output)
+    private fun removeNewest(queue: MutableList<SpiritKey>, spirit: SpiritKey): Boolean {
+        val index = queue.indexOfLast { it == spirit }
+        if (index < 0) return false
+        queue.removeAt(index)
+        return true
+    }
 
-        for(handler in HexlinkRegistry.HEXVORTEX_HANDLER){
-            val recipe=handler.findRecipe(inputs, world)
-            if(recipe!=null){
-                val finalInputs=inputs.subBag(recipe.ingredientCount())
-
-                val inputIng= min(input.size,recipe.ingredientCount())
-                input.popFront(inputIng)
-                if(inputIng<=recipe.ingredientCount())output.popFront(recipe.ingredientCount()-inputIng)
-
-                val result=recipe.mix(finalInputs)
-                result.forEach {
-                    if(output.size+input.size<size)output.pushBack(it,1)
-                }
-                markDirty()
-                sendToClient()
-                return true
+    internal fun tick(level: ServerLevel, pos: BlockPos) {
+        if (archivedQueues != null) return
+        age++
+        loading++
+        if (age > 1200) {
+            level.removeBlock(pos, false)
+            return
+        }
+        if (loading > 20) {
+            loading = 0
+            val queue = input + output
+            val recipes = level.recipeAccess().recipeMap()
+            val burning = recipes.byType(BurningVortexHandler.TYPE.get()).firstNotNullOfOrNull { entry ->
+                val recipe = entry.value()
+                recipe.process(queue, this, level)?.let { recipe.ingredientCount to it }
             }
-        }
-        return false
-    }
-
-    fun sendToClient(){
-        world?.updateListeners(pos,world?.getBlockState(pos),world?.getBlockState(pos), Block.NOTIFY_LISTENERS)
-    }
-
-
-    fun tick(world: World, pos: BlockPos, state: BlockState) {
-        if(world.isClient){
-            if(input.size+output.size>0 && age%5==0){
-                val bag= if(input.isEmpty()||Random.nextBoolean()) output else input
-                if(!bag.isEmpty())SpiritContainerBlock.coloredParticle(world,pos,bag.random().getColor(),1)
+            val matched = burning
+                ?: recipes.byType(CompostingVortexHandler.TYPE.get()).firstNotNullOfOrNull { it.value().process(queue, level) }
+                ?: recipes.byType(SmeltingVortexHandler.TYPE.get()).firstNotNullOfOrNull { it.value().process(queue, level) }
+                ?: recipes.byType(ColorVortexHandler.TYPE.get()).firstNotNullOfOrNull { it.value().process(queue) }
+                ?: recipes.byType(PatternVortexHandler.TYPE.get()).firstNotNullOfOrNull { it.value().process(queue, level) }
+                ?: recipes.byType(SimpleVortexHandler.TYPE.get())
+                .firstOrNull { it.value().accepts(queue) }?.value()?.let { it.input.size to it.output }
+            if (matched != null) {
+                val (consumed, result) = matched
+                val fromInput = minOf(consumed, input.size)
+                input.subList(0, fromInput).clear()
+                output.subList(0, consumed - fromInput).clear()
+                output.addAll(result.take(remaining()))
+                age = 0
+                updated()
             }
+            if (input.isEmpty() && output.isEmpty()) level.removeBlock(pos, false)
         }
-        else{
-            loading++
-            age++
-            if(age> MAX_AGE){
-                world.removeBlock(pos,false)
-            }
-            if(loading> LOADING_TIME){
-                if(craft(world as ServerWorld)){
-                    age=0
-                }
-                loading=0
-                if(input.isEmpty() && output.isEmpty()){
-                    world.removeBlock(pos,false)
-                }
-            }
-        }
+        setChanged()
     }
 
-
-    /* FLUX */
-    override fun extract(count: Int, spirit: Spirit): SpiritSource.SpiritOutputFlux {
-        val outputCount=output.count(spirit)
-        val currentCount= min(count, outputCount+input.count(spirit))
-        return SpiritSource.SpiritOutputFlux(currentCount) {
-            age = 0
-            output.remove(spirit,min(it,outputCount))
-            if(it>outputCount)input.remove(spirit,it-outputCount)
-            markDirty()
-            sendToClient()
-        }
+    internal fun fuelContext(level: ServerLevel, stack: ItemStack): LootContext {
+        val params = LootParams.Builder(level)
+            .withParameter(LootContextParams.BLOCK_STATE, blockState)
+            .withParameter(LootContextParams.BLOCK_ENTITY, this)
+            .withParameter(LootContextParams.ORIGIN, Vec3.atCenterOf(blockPos))
+            .withParameter(NeoForgeLootContextParams.QUERIED_STACK, stack)
+            .create(FUEL_CONTEXT)
+        return LootContext.Builder(params).create(Optional.empty())
     }
 
-    override fun last(): Spirit? {
-        sequence{
-            yield(1)
-        }
-        return when {
-            output.isNotEmpty() -> output.last()
-            input.isNotEmpty() -> input.last()
-            else -> null
+    private fun updated() {
+        setChanged()
+        val current = level ?: return
+        current.sendBlockUpdated(blockPos, blockState, blockState, Block.UPDATE_CLIENTS)
+    }
+
+    override fun saveAdditional(output: ValueOutput) {
+        super.saveAdditional(output)
+        output.putInt("loading", loading)
+        output.putInt("age", age)
+        val archived = archivedQueues
+        if (archived == null) {
+            output.store("input", SPIRITS, input)
+            output.store("output", SPIRITS, this.output)
+        } else {
+            archived.input?.let { output.store("input", RAW_TAG, it) }
+            archived.output?.let { output.store("output", RAW_TAG, it) }
         }
     }
 
-    override fun all() = (output.asSequence() + input.asSequence()).toSet()
-
-    override fun fill(count: Int, spirit: Spirit): SpiritTarget.SpiritInputFlux {
-        val currentCount=min(count, size-input.size-output.size)
-        return SpiritTarget.SpiritInputFlux({
-            age=0
-            loading=0
-            input.pushBack(spirit,it)
-            markDirty()
-            sendToClient()
-        }, currentCount)
-    }
-
-
-    /* CONTENT */
-    override fun getSpiritContent(slot: Int, world: World, pos: BlockPos): Sequence<Spirit> {
-        return when (slot) {
-            0 -> input.asSequence()
-            1 -> output.asSequence()
-            else -> listOf<Spirit>().asSequence()
+    override fun loadAdditional(input: ValueInput) {
+        super.loadAdditional(input)
+        loading = input.getIntOr("loading", 0).coerceIn(0, 20)
+        age = input.getIntOr("age", -40).coerceIn(-40, 1200)
+        this.input.clear()
+        output.clear()
+        val storedInput = input.read("input", RAW_TAG).orElse(null)
+        val storedOutput = input.read("output", RAW_TAG).orElse(null)
+        val parsedInput = readQueue(storedInput)
+        val parsedOutput = readQueue(storedOutput)
+        if (parsedInput == null || parsedOutput == null || parsedInput.size + parsedOutput.size > CAPACITY) {
+            // Keep both queues in their original form. Processing one without the other could change the recipe.
+            archivedQueues = ArchivedQueues(storedInput, storedOutput)
+            return
         }
+        archivedQueues = null
+        this.input.addAll(parsedInput)
+        output.addAll(parsedOutput)
     }
 
-    override fun getSlotCount(): Int = 2
-
-
-    /* NBT */
-    override fun writeNbt(nbt: NbtCompound) {
-        nbt.apply {
-            putInt("loading", loading)
-            putInt("age", age)
-
-            put("input",input.writeNBT())
-            put("output",output.writeNBT())
-        }
+    private fun readQueue(raw: Tag?): List<SpiritKey>? {
+        if (raw == null) return emptyList()
+        SPIRITS.parse(NbtOps.INSTANCE, raw).result().orElse(null)?.let { return it }
+        val runs = RUNS.parse(NbtOps.INSTANCE, raw).result().orElse(null) ?: return null
+        if (runs.sumOf { it.count } > CAPACITY) return null
+        return runs.flatMap { run -> List(run.count) { run.spirit } }
     }
 
-    override fun readNbt(nbt: NbtCompound) {
-        loading=nbt.getInt("loading")
-        age=nbt.getInt("age")
+    private data class ArchivedQueues(val input: Tag?, val output: Tag?)
 
-        val previousOutputSize=output.size
-        input.readNBT(nbt.getList("input",10))
-        output.readNBT(nbt.getList("output",10))
+    override fun getUpdatePacket() = ClientboundBlockEntityDataPacket.create(this)
+    override fun getUpdateTag(registries: HolderLookup.Provider) = saveWithoutMetadata(registries)
 
-        val w=world
-        if(w!=null){
-            val it=output.reverseIterator()
-            for(i in previousOutputSize..<output.size){
-                SpiritContainerBlock.coloredParticle(w,pos,it.next().getColor(),6)
-            }
-        }
+    companion object {
+        internal const val CAPACITY = 60
+        private val FUEL_CONTEXT = ContextKeySet.Builder()
+            .required(LootContextParams.BLOCK_STATE)
+            .required(LootContextParams.BLOCK_ENTITY)
+            .required(LootContextParams.ORIGIN)
+            .required(NeoForgeLootContextParams.QUERIED_STACK)
+            .build()
+        private val SPIRITS = SpiritKey.STORAGE_CODEC.sizeLimitedListOf(CAPACITY)
+        private val RUNS = SpiritCount.CODEC.sizeLimitedListOf(CAPACITY)
+        private val RAW_TAG: Codec<Tag> = Codec.PASSTHROUGH.xmap(
+            { it.convert(NbtOps.INSTANCE).value },
+            { Dynamic(NbtOps.INSTANCE, it) },
+        )
     }
-
-    override fun toUpdatePacket(): Packet<ClientPlayPacketListener> {
-        return BlockEntityUpdateS2CPacket.create(this)
-    }
-
-    override fun toInitialChunkDataNbt(): NbtCompound = createNbt()
-
-
-    var loading=0
-    var age=-START_TIME+ LOADING_TIME
-    val input= SpiritBag()
-    val output= SpiritBag()
-
-    val random=Random(System.currentTimeMillis())
 }
-

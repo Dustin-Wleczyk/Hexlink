@@ -1,93 +1,90 @@
 package jempasam.hexlink.entity.block
 
+import jempasam.hexlink.SpiritCount
 import jempasam.hexlink.block.SpiritContainerBlock
-import jempasam.hexlink.block.functionnality.BlockSpiritContainer
-import jempasam.hexlink.entity.HexlinkEntities
-import jempasam.hexlink.spirit.Spirit
-import jempasam.hexlink.spirit.bag.SpiritBag
-import jempasam.hexlink.spirit.inout.SpiritSource
-import jempasam.hexlink.spirit.inout.SpiritTarget
-import net.minecraft.block.Block
-import net.minecraft.block.BlockState
-import net.minecraft.block.entity.BlockEntity
-import net.minecraft.nbt.NbtCompound
-import net.minecraft.network.Packet
-import net.minecraft.network.listener.ClientPlayPacketListener
-import net.minecraft.network.packet.s2c.play.BlockEntityUpdateS2CPacket
-import net.minecraft.util.math.BlockPos
-import net.minecraft.world.World
-import kotlin.math.min
-import kotlin.random.Random
+import jempasam.hexlink.spirit.SpiritKey
+import net.minecraft.core.BlockPos
+import net.minecraft.core.HolderLookup
+import net.minecraft.nbt.CompoundTag
+import net.minecraft.nbt.NbtOps
+import net.minecraft.network.protocol.game.ClientboundBlockEntityDataPacket
+import net.minecraft.world.level.block.Block
+import net.minecraft.world.level.block.entity.BlockEntity
+import net.minecraft.world.level.block.state.BlockState
+import net.minecraft.world.level.storage.ValueInput
+import net.minecraft.world.level.storage.ValueOutput
 
+class BigTabletBlockEntity(pos: BlockPos, state: BlockState) :
+    BlockEntity(SpiritContainerBlock.BIG_TABLET_ENTITY.get(), pos, state) {
+    private data class Run(val spirit: SpiritKey?, var amount: Int, val unrecognized: CompoundTag? = null)
 
-class BigTabletBlockEntity(pos: BlockPos, state: BlockState, val size: Int) : BlockEntity(HexlinkEntities.BIG_TABLET, pos, state), SpiritTarget, SpiritSource, BlockSpiritContainer{
+    private val content = mutableListOf<Run>()
 
-    fun sendToClient(){
-        world?.updateListeners(pos,world?.getBlockState(pos) ,world?.getBlockState(pos), Block.NOTIFY_LISTENERS)
+    internal fun remaining() = (CAPACITY - content.sumOf(Run::amount)).coerceAtLeast(0)
+
+    internal fun count(spirit: SpiritKey) = content.sumOf { if (it.spirit == spirit) it.amount else 0 }
+
+    internal fun spirits(): List<SpiritCount> {
+        val counts = linkedMapOf<SpiritKey, Int>()
+        for (run in content) run.spirit?.let { counts.merge(it, run.amount, Int::plus) }
+        return counts.map { (key, amount) -> SpiritCount(key, amount) }
     }
 
+    internal fun last(): SpiritKey? = content.lastOrNull { it.spirit != null }?.spirit
 
-    fun tick(world: World, pos: BlockPos, state: BlockState) {
-        if(world.isClient){
-            if(content.size>0 && world.time.toInt()%8==0){
-                SpiritContainerBlock.coloredParticle(world,pos,content.random().getColor(),1)
+    internal fun adjust(spirit: SpiritKey, amount: Int) {
+        if (amount > 0) {
+            check(amount <= remaining())
+            val previous = content.lastOrNull()
+            if (previous?.spirit == spirit) previous.amount += amount else content.add(Run(spirit, amount))
+        } else {
+            var needed = -amount
+            check(needed <= count(spirit))
+            val order = content.asReversed().listIterator()
+            while (needed > 0 && order.hasNext()) {
+                val run = order.next()
+                if (run.spirit != spirit) continue
+                val removed = minOf(needed, run.amount)
+                needed -= removed
+                run.amount -= removed
+                if (run.amount == 0) order.remove()
+            }
+        }
+        setChanged()
+        level?.sendBlockUpdated(blockPos, blockState, blockState, Block.UPDATE_CLIENTS)
+    }
+
+    override fun saveAdditional(output: ValueOutput) {
+        super.saveAdditional(output)
+        output.store("content", CONTENT, content.map { run ->
+            run.unrecognized?.copy() ?: CompoundTag().apply {
+                put("spirit", SpiritKey.CODEC.encodeStart(NbtOps.INSTANCE, run.spirit!!).getOrThrow())
+                putInt("count", run.amount)
+            }
+        })
+    }
+
+    override fun loadAdditional(input: ValueInput) {
+        super.loadAdditional(input)
+        content.clear()
+        for (tag in input.read("content", CONTENT).orElse(emptyList())) {
+            val amount = tag.getIntOr("count", 1).coerceIn(1, CAPACITY)
+            val known = SpiritKey.CODEC.parse(NbtOps.INSTANCE, tag.getCompoundOrEmpty("spirit")).result().orElse(null)
+            if (known == null || amount > remaining()) {
+                // Unrecognized old spirit forms retain their original payload and occupy available space.
+                content.add(Run(null, minOf(amount, remaining()), tag.copy()))
+            } else {
+                content.add(Run(known, amount))
             }
         }
     }
 
+    override fun getUpdatePacket() = ClientboundBlockEntityDataPacket.create(this)
 
-    /* FLUX */
-    override fun extract(count: Int, spirit: Spirit): SpiritSource.SpiritOutputFlux {
-        val currentCount=Math.min(count,content.count(spirit))
-        return SpiritSource.SpiritOutputFlux(currentCount) {
-            content.remove(spirit,it)
-            markDirty()
-            sendToClient()
-        }
+    override fun getUpdateTag(registries: HolderLookup.Provider) = saveWithoutMetadata(registries)
+
+    companion object {
+        private const val CAPACITY = 1000
+        private val CONTENT = CompoundTag.CODEC.listOf()
     }
-
-    override fun last(): Spirit? {
-        return if(content.isNotEmpty()) content.last() else null
-    }
-
-    override fun all(): Set<Spirit> {
-        return content.toSet()
-    }
-
-    override fun fill(count: Int, spirit: Spirit): SpiritTarget.SpiritInputFlux {
-        val currentCount= min(count, size-content.size)
-        return SpiritTarget.SpiritInputFlux({
-            content.pushBack(spirit, it)
-            markDirty()
-            sendToClient()
-        }, currentCount)
-    }
-
-
-    /* CONTENT */
-    override fun getSpiritContent(slot: Int, world: World, pos: BlockPos): Sequence<Spirit>
-        = content.asSequence()
-
-    override fun getSlotCount(): Int = 1
-
-
-    /* NBT */
-    override fun writeNbt(nbt: NbtCompound) {
-        nbt.put("content", content.writeNBT())
-    }
-
-    override fun readNbt(nbt: NbtCompound) {
-        content.readNBT(nbt.getList("content",10))
-        world?.updateListeners(pos,world?.getBlockState(pos) ,world?.getBlockState(pos), Block.NOTIFY_LISTENERS)
-    }
-
-    override fun toUpdatePacket(): Packet<ClientPlayPacketListener>
-        = BlockEntityUpdateS2CPacket.create(this)
-
-    override fun toInitialChunkDataNbt(): NbtCompound = createNbt()
-
-    val content= SpiritBag()
-
-    val random= Random(System.currentTimeMillis())
 }
-

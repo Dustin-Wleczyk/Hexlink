@@ -1,94 +1,30 @@
 package jempasam.hexlink.spirit
 
-import net.minecraft.entity.Entity
-import net.minecraft.entity.EntityType
-import net.minecraft.entity.LivingEntity
-import net.minecraft.entity.effect.StatusEffect
-import net.minecraft.entity.effect.StatusEffectInstance
-import net.minecraft.entity.player.PlayerEntity
-import net.minecraft.nbt.NbtElement
-import net.minecraft.nbt.NbtString
-import net.minecraft.server.world.ServerWorld
-import net.minecraft.text.Text
-import net.minecraft.util.Identifier
-import net.minecraft.util.math.Vec3d
-import net.minecraft.util.registry.Registry
-import kotlin.jvm.optionals.getOrNull
+import at.petrak.hexcasting.api.casting.eval.CastingEnvironment
+import net.minecraft.core.registries.BuiltInRegistries
+import net.minecraft.world.effect.MobEffectInstance
+import net.minecraft.world.entity.Entity
+import net.minecraft.world.entity.EntitySpawnReason
+import net.minecraft.world.entity.EntityTypes
+import net.minecraft.world.entity.LivingEntity
+import net.minecraft.world.phys.Vec3
 
-class PotionSpirit(val potionEffect: StatusEffect): Spirit  {
+internal object PotionSpirit {
+    fun canManifest(key: SpiritKey, target: Entity?) =
+        BuiltInRegistries.MOB_EFFECT.getOptional(key.value).isPresent && (target == null || target is LivingEntity)
 
-    override fun manifestAt(caster: PlayerEntity, world: ServerWorld, position: Vec3d, count: Int): Spirit.Manifestation {
-        return Spirit.Manifestation(1,count){
-            val effect=StatusEffectInstance(potionEffect, it*100, it/4)
-            val cloud=EntityType.AREA_EFFECT_CLOUD.create(world)
-            if(cloud!=null){
-                cloud.addEffect(effect)
-                cloud.color=potionEffect.color
-                cloud.radius=it.toFloat()
-                cloud.duration=it*100
-                cloud.setPosition(position)
-                world.spawnEntity(cloud)
-            }
+    fun manifest(key: SpiritKey, env: CastingEnvironment, at: Vec3, target: Entity?, count: Int): Int {
+        val effect = BuiltInRegistries.MOB_EFFECT.get(key.value).orElse(null) ?: return 0
+        if (target != null) {
+            val living = target as? LivingEntity ?: return 0
+            living.addEffect(MobEffectInstance(effect, count * 200, count / 3))
+            return count
         }
+        val cloud = EntityTypes.AREA_EFFECT_CLOUD.create(env.world, EntitySpawnReason.MOB_SUMMONED) ?: return 0
+        cloud.setPos(at)
+        cloud.radius = count.toFloat()
+        cloud.duration = count * 100
+        cloud.addEffect(MobEffectInstance(effect, count * 100, count / 4))
+        return if (env.world.addFreshEntity(cloud)) count else 0
     }
-
-
-
-    override fun manifestIn(caster: PlayerEntity, world: ServerWorld, entity: Entity, count: Int): Spirit.Manifestation {
-        if(entity !is LivingEntity)
-            return Spirit.NONE_MANIFESTATION
-        else
-            return Spirit.Manifestation(1,count){
-                val effect=StatusEffectInstance(potionEffect, it*200, it/3)
-                entity.addStatusEffect(effect)
-            }
-    }
-
-
-
-    override fun lookIn(caster: PlayerEntity, world: ServerWorld, entity: Entity): Boolean {
-        return (entity is LivingEntity && entity.statusEffects.any { effect -> effect.effectType==potionEffect })
-    }
-
-    override fun lookAt(caster: PlayerEntity, world: ServerWorld, position: Vec3d): Boolean {
-        return false
-    }
-
-
-
-    override fun equals(other: Any?): Boolean = other is PotionSpirit && potionEffect===other.potionEffect
-
-    override fun hashCode(): Int = potionEffect.hashCode()*36
-
-
-    override fun getColor(): Int = potionEffect.color
-
-    override fun getName(): Text = potionEffect.name
-
-    override fun serialize(): NbtElement {
-        return NbtString.of(Registry.STATUS_EFFECT.getId(potionEffect).toString())
-    }
-
-
-
-    override fun getType(): Spirit.SpiritType<*> = Type
-
-    object Type: Spirit.SpiritType<PotionSpirit>{
-        override fun getName(): Text {
-            return Text.translatable("hexlink.spirit.potion")
-        }
-
-        override fun deserialize(nbt: NbtElement): PotionSpirit? {
-            if(nbt is NbtString){
-                val type=Registry.STATUS_EFFECT.getOrEmpty(Identifier.tryParse(nbt.asString())).getOrNull() ?: return null
-                return PotionSpirit(type)
-            }
-            else throw IllegalArgumentException()
-        }
-    }
-
-
-
-
-
 }

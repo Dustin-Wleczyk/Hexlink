@@ -1,0 +1,24 @@
+[
+  {
+    "scope": "pinned-base",
+    "coordinate": "at.petrak.hexcasting:hexcasting:1.0.0+26.3.r35.2c710261421d",
+    "path": "at/petrak/hexcasting/hexcasting/1.0.0+26.3.r35.2c710261421d/hexcasting-1.0.0+26.3.r35.2c710261421d.jar",
+    "sha256": "2c710261421dbd414c0f42f3c8608d163094c44f21bc006636b058e0a606c850"
+  },
+  {
+    "scope": "pinned-base",
+    "coordinate": "at.petrak.hexcasting:hexcasting:1.0.0+26.3.r35.2c710261421d",
+    "path": "at/petrak/hexcasting/hexcasting/1.0.0+26.3.r35.2c710261421d/hexcasting-1.0.0+26.3.r35.2c710261421d.pom",
+    "sha256": "3e1793d25e0f3c43c74c60f219a07e8e478278f60b659ceb9c74e299e367fe30"
+  },
+  {
+    "coordinate": "file:emi-port-forward-2.0.2+26.3+neoforge.jar",
+    "path": "build-only/emi-port-forward-2.0.2+26.3+neoforge.jar",
+    "sha256": "5fbf1a15b818bbb219d6e8d7eb291b5997c4303788713a89b417c81f320dbe20",
+    "scope": "compile-only-provider",
+    "provenance": "https://modrinth.com/mod/pf-emi/version/88eQm3EQ",
+    "publisher_sha512": "70042a2f16f71ed0be5121a1c687d6b4469dc81f691bdf605196dea3f421bb6945c11abb2ecd481658f64543dc7f44e170aa7962584ce13724ea1e0d5ebf58cd",
+    "publisher_filename": "2.0.2+26.3+neoforge.jar",
+    "publisher_download": "https://cdn.modrinth.com/data/TfSvU3a3/versions/88eQm3EQ/2.0.2%2B26.3%2Bneoforge.jar"
+  }
+]

@@ -1,41 +1,43 @@
 package jempasam.hexlink.operators.spells
 
-import at.petrak.hexcasting.api.spell.*
-import at.petrak.hexcasting.api.spell.casting.CastingContext
-import at.petrak.hexcasting.api.spell.iota.Iota
-import at.petrak.hexcasting.api.spell.mishaps.MishapBadEntity
-import at.petrak.hexcasting.api.spell.mishaps.MishapOthersName
+import at.petrak.hexcasting.api.casting.ParticleSpray
+import at.petrak.hexcasting.api.casting.RenderedSpell
+import at.petrak.hexcasting.api.casting.castables.SpellAction
+import at.petrak.hexcasting.api.casting.eval.CastingEnvironment
+import at.petrak.hexcasting.api.casting.getEntity
+import at.petrak.hexcasting.api.casting.getList
+import at.petrak.hexcasting.api.casting.iota.Iota
+import at.petrak.hexcasting.api.casting.mishaps.MishapBadEntity
+import at.petrak.hexcasting.api.casting.mishaps.MishapInvalidIota
+import at.petrak.hexcasting.api.casting.mishaps.MishapOthersName
+import at.petrak.hexcasting.api.misc.MediaConstants
+import jempasam.hexlink.entitySlot
 import jempasam.hexlink.item.functionnality.SpellHolderItem
-import jempasam.hexlink.spirit.StackHelper
-import net.minecraft.text.Text
+import jempasam.hexlink.item.functionnality.encodeSpell
+import net.minecraft.network.chat.Component
+import net.minecraft.server.level.ServerPlayer
 
-class OpFillSpell(val cost: Int) : SpellAction {
-    override val argc: Int get() = 2
+internal object OpFillSpell : SpellAction {
+    override val argc = 2
 
-    override fun execute(args: List<Iota>, ctx: CastingContext): Triple<RenderedSpell, Int, List<ParticleSpray>> {
-        val entity=args.getEntity(0, argc)
-        val spell=args.getList(1,argc).toList()
+    override fun execute(args: List<Iota>, env: CastingEnvironment): SpellAction.Result {
+        val entity = args.getEntity(env.world, 0, argc)
+        val spell = args.getList(1, argc).toList()
+        env.assertEntityInRange(entity)
+        val slot = entitySlot(entity)?.takeIf { it.stack.item is SpellHolderItem }
+            ?: throw MishapBadEntity(entity, Component.translatable("hexlink.mishap.spell_holder"))
+        val holder = slot.stack.item as SpellHolderItem
+        MishapOthersName.getTrueNameMishapFromArgs(env.world, spell, env.castingEntity as? ServerPlayer)?.let { throw it }
+        val serialized = encodeSpell(spell, env.world.registryAccess())
+            ?: throw MishapInvalidIota(args[1], 0, Component.translatable("hexlink.mishap.serializable_spell"))
 
-        val world_stack=StackHelper.stack(ctx.caster,entity)
-
-        if(world_stack==null || world_stack.stack.item !is SpellHolderItem){
-            throw MishapBadEntity(entity, Text.translatable("hexlink.mishap.spell_holder"))
-        }
-
-        MishapOthersName.getTrueNameFromArgs(spell,ctx.caster)?.let { throw MishapOthersName(it) }
-
-        return Triple(
-                Spell(world_stack,spell),
-                cost,
-                listOf(ParticleSpray.burst(entity.pos, 0.5))
-        )
-    }
-
-    class Spell(val worldStack: StackHelper.WorldStack, val spell: List<Iota>): RenderedSpell{
-        override fun cast(ctx: CastingContext) {
-            val item=worldStack.stack.item as SpellHolderItem
-            item.setSpell(worldStack.stack,spell)
-            worldStack.update()
-        }
+        return SpellAction.Result(object : RenderedSpell {
+            override fun cast(env: CastingEnvironment) {
+                if (!slot.current()) return
+                val copy = slot.stack.copy()
+                holder.setSpellNbt(copy, serialized.copy())
+                if (slot.current()) slot.store(copy)
+            }
+        }, MediaConstants.CRYSTAL_UNIT, listOf(ParticleSpray.burst(slot.pos, 0.5, 6)))
     }
 }

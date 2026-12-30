@@ -1,84 +1,80 @@
 package jempasam.hexlink.recipe.vortex
 
-import com.google.gson.JsonObject
-import jempasam.hexlink.spirit.ItemSpirit
-import jempasam.hexlink.spirit.Spirit
-import jempasam.hexlink.spirit.inout.SpiritHelper
-import net.minecraft.inventory.SimpleInventory
-import net.minecraft.item.Item
-import net.minecraft.recipe.RecipeManager
-import net.minecraft.recipe.RecipeType
-import net.minecraft.server.world.ServerWorld
-import net.minecraft.util.JsonHelper
-import kotlin.math.max
-import kotlin.math.min
+import com.mojang.serialization.Codec
+import com.mojang.serialization.codecs.RecordCodecBuilder
+import jempasam.hexlink.Hexlink
+import jempasam.hexlink.spirit.SpiritKey
+import net.minecraft.core.registries.Registries
+import net.minecraft.network.RegistryFriendlyByteBuf
+import net.minecraft.network.codec.ByteBufCodecs
+import net.minecraft.network.codec.StreamCodec
+import net.minecraft.server.level.ServerLevel
+import net.minecraft.world.item.ItemStack
+import net.minecraft.world.item.crafting.PlacementInfo
+import net.minecraft.world.item.crafting.Recipe
+import net.minecraft.world.item.crafting.RecipeBookCategories
+import net.minecraft.world.item.crafting.RecipeSerializer
+import net.minecraft.world.item.crafting.RecipeType
+import net.minecraft.world.level.Level
+import net.minecraft.world.item.crafting.SingleRecipeInput
+import net.neoforged.bus.api.IEventBus
+import net.neoforged.neoforge.common.NeoForge
+import net.neoforged.neoforge.event.OnDatapackSyncEvent
+import net.neoforged.neoforge.registries.DeferredRegister
 
-class SmeltingVortexHandler : AbstractVortexHandler {
-
-    val multiplier: Float
-
-    constructor(catalyzer: List<Spirit>, output: List<Spirit>, multiplier: Float)
-            : super(catalyzer, output)
-    {
-        this.multiplier=multiplier
+class SmeltingVortexHandler(
+    val catalyzer: List<SpiritKey>,
+    val output: List<SpiritKey>,
+    val multiplier: Float,
+) : Recipe<SimpleVortexHandler.SpiritInput> {
+    internal fun process(queue: List<SpiritKey>, level: ServerLevel): Pair<Int, List<SpiritKey>>? {
+        if (queue.size <= catalyzer.size || queue.take(catalyzer.size) != catalyzer) return null
+        val stack = queue[catalyzer.size].item()?.defaultInstance ?: return null
+        val input = SingleRecipeInput(stack)
+        val recipe = level.recipeAccess().getRecipeFor(RecipeType.SMELTING, input, level).orElse(null) ?: return null
+        val smelted = recipe.value().assemble(input)
+        if (smelted.isEmpty) return null
+        val spirit = SpiritKey.ofItem(smelted.item)
+        val count = minOf(1, (smelted.count * multiplier).toInt()).coerceAtLeast(0)
+        return (catalyzer.size + 1) to (List(count) { spirit } + output)
     }
 
-    constructor(obj: JsonObject)
-            : super(obj)
-    {
-        this.multiplier=JsonHelper.getFloat(obj, "multiplier", 1.0f)
-    }
+    override fun matches(input: SimpleVortexHandler.SpiritInput, level: Level): Boolean =
+        level is ServerLevel && process(input.spirits, level) != null
+    override fun assemble(input: SimpleVortexHandler.SpiritInput): ItemStack = ItemStack.EMPTY
+    override fun getType() = TYPE.get()
+    override fun getSerializer() = SERIALIZER.get()
+    override fun showNotification() = false
+    override fun group() = ""
+    override fun isSpecial() = true
+    override fun placementInfo() = PlacementInfo.NOT_PLACEABLE
+    override fun recipeBookCategory() = RecipeBookCategories.CRAFTING_MISC
 
-    override fun serialize(obj: JsonObject){
-        super.serialize(obj)
-        obj.addProperty("multiplier", multiplier)
-    }
+    companion object {
+        private val CODEC = RecordCodecBuilder.mapCodec<SmeltingVortexHandler> { inst ->
+            inst.group(
+                SpiritKey.CODEC.listOf(0, 59).optionalFieldOf("catalyzer", emptyList()).forGetter { it.catalyzer },
+                SpiritKey.CODEC.listOf(0, 60).optionalFieldOf("result", emptyList()).forGetter { it.output },
+                Codec.FLOAT.optionalFieldOf("multiplier", 1f).forGetter { it.multiplier },
+            ).apply(inst, ::SmeltingVortexHandler)
+        }
+        private val list: StreamCodec<RegistryFriendlyByteBuf, List<SpiritKey>> =
+            SpiritKey.STREAM.apply(ByteBufCodecs.list(60)).cast()
+        private val WIRE: StreamCodec<RegistryFriendlyByteBuf, SmeltingVortexHandler> = StreamCodec.composite(
+            list, SmeltingVortexHandler::catalyzer, list, SmeltingVortexHandler::output,
+            ByteBufCodecs.FLOAT, SmeltingVortexHandler::multiplier, ::SmeltingVortexHandler,
+        )
+        private val types = DeferredRegister.create(Registries.RECIPE_TYPE, Hexlink.MOD_ID)
+        private val serializers = DeferredRegister.create(Registries.RECIPE_SERIALIZER, Hexlink.MOD_ID)
+        @JvmField val TYPE = types.register("vortex_smelting") { -> RecipeType.simple<SmeltingVortexHandler>(Hexlink.id("vortex_smelting")) }
+        private val SERIALIZER = serializers.register("smelting") { -> RecipeSerializer(CODEC, WIRE) }
 
-
-    private val recipeManager=RecipeManager.createCachedMatchGetter(RecipeType.SMELTING)
-
-    override fun findRealRecipe(ingredients: Collection<Spirit>, world: ServerWorld): AbstractVortexHandler.Recipe? {
-        if(ingredients.isNotEmpty()){
-            val ingredient=ingredients.first()
-            val item= SpiritHelper.asItem(ingredient)
-            if(item!=null){
-                val inventory=SimpleInventory(1)
-                inventory.setStack(0, item.defaultStack)
-                val cookingRecipe=recipeManager.getFirstMatch(inventory,world)
-                if(cookingRecipe.isPresent){
-                    val result=cookingRecipe.get().craft(inventory)
-                    if(!result.isEmpty){
-                        return Recipe(result.item, min(1,(result.count*multiplier).toInt()), this, world)
-                    }
-                }
+        internal fun register(bus: IEventBus) {
+            types.register(bus)
+            serializers.register(bus)
+            NeoForge.EVENT_BUS.addListener { event: OnDatapackSyncEvent ->
+                event.sendRecipes(TYPE.get(), RecipeType.SMELTING)
             }
         }
-        return null
-    }
-
-    override fun getRealRecipesExamples(manager: RecipeManager): Sequence<Pair<List<HexVortexHandler.Ingredient>, List<Spirit>>>{
-        return sequence {
-            for (recipe in manager.listAllOfType(RecipeType.SMELTING))yield(
-                listOf(HexVortexHandler.Ingredient(recipe.ingredients[0])) to
-                        List(max(1,(multiplier*recipe.output.count).toInt())){ SpiritHelper.asSpirit(recipe.output.item)}
-            )
-        }
-    }
-
-    class Recipe(val item: Item, val count: Int, handler: SmeltingVortexHandler, val world: ServerWorld): AbstractVortexHandler.Recipe(handler){
-        override fun realIngredientCount(): Int = 1
-
-        override fun realMix(ingredients: Collection<Spirit>): List<Spirit> {
-            val ret= mutableListOf<Spirit>()
-            for(i in 0..<count)ret.add(ItemSpirit(item))
-            return ret
-        }
-
-    }
-
-    override val parser get() = PARSER
-
-    object PARSER: HexVortexHandler.Parser<SmeltingVortexHandler> {
-        override fun parse(json: JsonObject): SmeltingVortexHandler = SmeltingVortexHandler(json)
     }
 }

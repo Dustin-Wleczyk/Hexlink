@@ -1,141 +1,81 @@
 package jempasam.hexlink.spirit
 
-import com.google.common.base.Predicates
-import net.minecraft.entity.Entity
-import net.minecraft.entity.EntityType
-import net.minecraft.entity.LivingEntity
-import net.minecraft.entity.player.PlayerEntity
-import net.minecraft.item.BlockItem
-import net.minecraft.item.Item
-import net.minecraft.item.ItemUsageContext
-import net.minecraft.nbt.NbtElement
-import net.minecraft.nbt.NbtString
-import net.minecraft.server.world.ServerWorld
-import net.minecraft.text.Text
-import net.minecraft.util.*
-import net.minecraft.util.hit.BlockHitResult
-import net.minecraft.util.math.BlockPos
-import net.minecraft.util.math.Box
-import net.minecraft.util.math.Direction
-import net.minecraft.util.math.Vec3d
-import net.minecraft.util.registry.Registry
-import kotlin.jvm.optionals.getOrNull
+import at.petrak.hexcasting.api.casting.eval.CastingEnvironment
+import com.google.gson.JsonArray
+import com.google.gson.JsonObject
+import net.minecraft.core.BlockPos
+import net.minecraft.core.Direction
+import net.minecraft.core.registries.Registries
+import net.minecraft.resources.Identifier
+import net.minecraft.server.level.ServerPlayer
+import net.minecraft.tags.TagKey
+import net.minecraft.world.InteractionHand
+import net.minecraft.world.entity.Entity
+import net.minecraft.world.entity.LivingEntity
+import net.minecraft.world.item.Item
+import net.minecraft.world.item.ItemStack
+import net.minecraft.world.item.ItemUseAnimation
+import net.minecraft.world.item.context.UseOnContext
+import net.minecraft.world.phys.BlockHitResult
+import net.minecraft.world.phys.Vec3
 
-class ItemSpirit(val item: Item): Spirit {
-
-    private var color: Int=0
-    init{
-        if(item.isFireproof)
-            color=DyeColor.ORANGE.fireworkColor
-        else if(item.isFood)
-            color=DyeColor.BROWN.fireworkColor
-        else if(item.isEnchantable(item.defaultStack))
-            color=DyeColor.YELLOW.fireworkColor
-        else if(item.hasGlint(item.defaultStack))
-            color=DyeColor.MAGENTA.fireworkColor
-        else if(item is BlockItem)
-            color=item.block.defaultMapColor.color
-        else if(item.getRarity(item.defaultStack)!=Rarity.COMMON)
-            color=item.getRarity(item.defaultStack).formatting.colorValue ?: DyeColor.ORANGE.signColor
-        else
-            color=DyeColor.ORANGE.signColor
+internal object ItemSpirit {
+    data class ExtractionRule(val durabilityTag: TagKey<Item>?) {
+        fun yield(stack: ItemStack): Int =
+            if (durabilityTag != null && stack.`is`(durabilityTag)) maxOf(1, stack.maxDamage) else 1
     }
 
-
-    override fun manifestAt(caster: PlayerEntity, world: ServerWorld, position: Vec3d, count: Int): Spirit.Manifestation {
-        return Spirit.Manifestation(1,count){
-            val stack=item.defaultStack
-            stack.count=it
-            val oldHandItem=caster.mainHandStack
-            caster.setStackInHand(Hand.MAIN_HAND,stack)
-            for(i in 0..<it){
-                item.useOnBlock(
-                        ItemUsageContext(
-                                caster,
-                                Hand.MAIN_HAND,
-                                BlockHitResult(position, Direction.UP, BlockPos(position), true)
-                        )
-                )
-            }
-            caster.setStackInHand(Hand.MAIN_HAND, oldHandItem)
-        }
+    fun parseExtraction(nodes: JsonArray): ExtractionRule? {
+        // Original item extractor chooses the tagged durability branch first, then the plain item branch.
+        val choice = nodes.singleOrNull() as? JsonArray ?: return null
+        if (choice.size() != 3 || choice[0].asString != "ANY" || choice[2].asString != "hexlink:item") return null
+        val branch = choice[1] as? JsonArray ?: return null
+        if (branch.size() != 2) return null
+        val predicate = branch[0] as? JsonObject ?: return null
+        val extraction = branch[1] as? JsonObject ?: return null
+        if (predicate.get("node")?.asString != "hexlink:item_predicate" ||
+            extraction.get("node")?.asString != "hexlink:item") return null
+        val id = predicate.get("tag")?.asString?.let(Identifier::tryParse) ?: return null
+        val tag = TagKey.create(Registries.ITEM, id)
+        return ExtractionRule(tag.takeIf { extraction.get("useDurability")?.asBoolean == true })
     }
 
-    override fun manifestIn(caster: PlayerEntity, world: ServerWorld, entity: Entity, count: Int): Spirit.Manifestation {
-        return Spirit.Manifestation(1,count){
-            val stack=item.defaultStack
-            stack.count=it
-            val oldHandItem=caster.mainHandStack
-            caster.setStackInHand(Hand.MAIN_HAND,stack)
-            if(entity==caster){
-                for(i in 0..<it){
-                    val action=item.getUseAction(stack)
-                    val success=item.use(world, caster, Hand.MAIN_HAND)
-                    if(action!=UseAction.NONE && action!=UseAction.BLOCK && success.result.isAccepted){
-                        item.onStoppedUsing(stack, world, caster, 0)
-                        item.finishUsing(stack,world,caster)
+    fun canManifest(key: SpiritKey, env: CastingEnvironment, at: Vec3, target: Entity?): Boolean =
+        key.item() != null && (env.castingEntity as? ServerPlayer)?.isUsingItem == false &&
+            (target != null || env.hasEditPermissionsAt(BlockPos.containing(at)))
+
+    fun manifest(key: SpiritKey, env: CastingEnvironment, at: Vec3, target: Entity?, count: Int): Int {
+        if (!canManifest(key, env, at, target)) return 0
+        val player = env.castingEntity as ServerPlayer
+        val item = key.item() ?: return 0
+        val hand = InteractionHand.MAIN_HAND
+        val previous = player.getItemInHand(hand)
+        val stack = item.defaultInstance.copyWithCount(count)
+        player.setItemInHand(hand, stack)
+        try {
+            when (target) {
+                null -> {
+                    val hit = BlockHitResult(at, Direction.UP, BlockPos.containing(at), true)
+                    repeat(count) { item.useOn(UseOnContext(player, hand, hit)) }
+                }
+                player -> repeat(count) {
+                    val animation = stack.useAnimation
+                    val result = item.use(env.world, player, hand)
+                    if (result.consumesAction() && animation != ItemUseAnimation.NONE && animation != ItemUseAnimation.BLOCK) {
+                        item.releaseUsing(stack, env.world, player, 0)
+                        item.finishUsingItem(stack, env.world, player)
                     }
+                    if (player.isUsingItem) player.stopUsingItem()
+                }
+                else -> repeat(count) {
+                    if (target is LivingEntity) item.interactLivingEntity(stack, player, target, hand)
+                    target.interact(player, hand, Vec3.ZERO)
                 }
             }
-            else{
-                for(i in 0..<it) {
-                    if (entity is LivingEntity) {
-                        item.useOnEntity(stack, caster, entity, Hand.MAIN_HAND)
-                    }
-                    entity.interact(caster, Hand.MAIN_HAND)
-                }
-            }
-            caster.setStackInHand(Hand.MAIN_HAND, oldHandItem)
+        } finally {
+            if (player.isUsingItem) player.stopUsingItem()
+            player.setItemInHand(hand, previous)
         }
+        return count
     }
-
-
-
-    override fun lookIn(caster: PlayerEntity, world: ServerWorld, entity: Entity): Boolean {
-        val stack= StackHelper.stack(caster,entity) ?: return false
-        val item=stack.stack.item
-        return item==this.item
-    }
-
-    override fun lookAt(caster: PlayerEntity, world: ServerWorld, position: Vec3d): Boolean {
-        val entities=world.getEntitiesByType( EntityType.ITEM, Box.of(position, 0.7, 0.7, 0.7), Predicates.alwaysTrue())
-        return entities.any { entity -> entity.stack.item==item }
-    }
-
-
-
-    override fun equals(other: Any?): Boolean = other is ItemSpirit && item===other.item
-
-    override fun hashCode(): Int = item.hashCode()*36
-
-    override fun getColor(): Int{
-        return color
-    }
-
-    override fun getName(): Text = item.name
-
-    override fun serialize(): NbtElement {
-        return NbtString.of(Registry.ITEM.getId(item).toString())
-    }
-
-
-
-    override fun getType(): Spirit.SpiritType<*> = Type
-
-    object Type: Spirit.SpiritType<ItemSpirit>{
-        override fun getName(): Text {
-            return Text.translatable("hexlink.spirit.item")
-        }
-
-        override fun deserialize(nbt: NbtElement): ItemSpirit? {
-            if(nbt is NbtString){
-                val type=Registry.ITEM.getOrEmpty(Identifier(nbt.asString())).getOrNull()
-                return if(type!=null) ItemSpirit(type) else null
-            }
-            else throw IllegalArgumentException()
-        }
-    }
-
-
-
 }

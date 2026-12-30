@@ -1,68 +1,53 @@
 package jempasam.hexlink.spirit
 
-import jempasam.hexlink.utils.EnchantHelper
-import jempasam.hexlink.utils.NbtHelper
-import net.minecraft.enchantment.Enchantment
-import net.minecraft.enchantment.EnchantmentHelper
-import net.minecraft.entity.Entity
-import net.minecraft.entity.player.PlayerEntity
-import net.minecraft.nbt.NbtElement
-import net.minecraft.server.world.ServerWorld
-import net.minecraft.text.Text
-import net.minecraft.util.DyeColor
-import net.minecraft.util.math.Vec3d
-import net.minecraft.util.registry.Registry
-import kotlin.math.min
+import net.minecraft.core.Holder
+import net.minecraft.core.component.DataComponents
+import net.minecraft.resources.Identifier
+import net.minecraft.world.item.ItemStack
+import net.minecraft.world.item.Items
+import net.minecraft.world.item.enchantment.Enchantment
+import net.minecraft.world.item.enchantment.EnchantmentHelper
+import net.minecraft.world.item.enchantment.ItemEnchantments
 
-class EnchantmentSpirit(val enchantment: Enchantment): Spirit {
+internal object EnchantmentSpirit {
+    fun find(stack: ItemStack, id: Identifier) =
+        EnchantmentHelper.getEnchantmentsForCrafting(stack).keySet().any { it.id() == id }
 
-    override fun getName(): Text = Text.translatable(enchantment.translationKey)
-
-    override fun getColor(): Int = DyeColor.MAGENTA.fireworkColor
-
-    override fun equals(other: Any?): Boolean = other is EnchantmentSpirit && enchantment==other.enchantment
-
-    override fun hashCode(): Int = enchantment.hashCode()*39
-
-    override fun manifestAt(caster: PlayerEntity, world: ServerWorld, position: Vec3d, count: Int): Spirit.Manifestation {
-        return manifestStack(StackHelper.stack(caster,world,position), count)
-    }
-    override fun manifestIn(caster: PlayerEntity, world: ServerWorld, entity: Entity, count: Int): Spirit.Manifestation {
-        return manifestStack(StackHelper.stack(caster,entity), count)
-    }
-    private fun manifestStack(worldStack: StackHelper.WorldStack?, count: Int): Spirit.Manifestation{
-        if(worldStack==null)return Spirit.NONE_MANIFESTATION
-        val level= min((count.takeHighestOneBit().countTrailingZeroBits()+1), enchantment.maxLevel)
-        if(EnchantHelper.canEnchant(worldStack.stack, enchantment, level)){
-            val cost=1 shl (level-1)
-            val new_stack= EnchantHelper.enchant(worldStack.stack, enchantment, level) ?: return Spirit.NONE_MANIFESTATION
-            return Spirit.Manifestation(1, cost, cost){
-                worldStack.replace(new_stack)
-            }
-        }
-        return Spirit.NONE_MANIFESTATION
-    }
-
-    override fun lookIn(caster: PlayerEntity, world: ServerWorld, entity: Entity): Boolean {
-        return lookStack(StackHelper.stack(caster,entity))
-    }
-    override fun lookAt(caster: PlayerEntity, world: ServerWorld, position: Vec3d): Boolean {
-        return lookStack(StackHelper.stack(caster,world,position))
-    }
-    private fun lookStack(worldStack: StackHelper.WorldStack?): Boolean{
-        return worldStack!=null && EnchantmentHelper.getLevel(enchantment,worldStack.stack)!=0
-    }
-
-    override fun serialize(): NbtElement {
-        return NbtHelper.writeRegistry(Registry.ENCHANTMENT,enchantment)
-    }
-
-
-    override fun getType(): Spirit.SpiritType<*> = Type
-    object Type: Spirit.SpiritType<EnchantmentSpirit>{
-        override fun getName(): Text = Text.translatable("hexlink.spirit.enchantment")
-        override fun deserialize(nbt: NbtElement): EnchantmentSpirit? {
-            return NbtHelper.readRegistry(Registry.ENCHANTMENT,nbt)?.let { EnchantmentSpirit(it) }
+    fun extract(stack: ItemStack): Extraction? {
+        val enchantments = EnchantmentHelper.getEnchantmentsForCrafting(stack)
+        val first = enchantments.entrySet().firstOrNull() ?: return null
+        val id = first.key.id() ?: return null
+        val units = units(first.intValue)
+        return Extraction(SpiritKey(SpiritKey.Family.ENCHANTMENT, id), units) { count ->
+            val remainingLevel = Integer.SIZE - Integer.numberOfLeadingZeros(units - count)
+            val next = ItemEnchantments.Mutable(enchantments)
+            next.set(first.key, remainingLevel)
+            val updated = next.toImmutable()
+            if (updated.isEmpty && stack.`is`(Items.ENCHANTED_BOOK)) {
+                stack.transmuteCopy(Items.BOOK).also { it.remove(DataComponents.STORED_ENCHANTMENTS) }
+            } else stack.copy().also { EnchantmentHelper.setEnchantments(it, updated) }
         }
     }
+
+    fun prepare(stack: ItemStack, enchantment: Holder<Enchantment>, count: Int): Manifestation? {
+        if (stack.isEmpty) return null
+        val isBook = stack.`is`(Items.BOOK) || stack.`is`(Items.ENCHANTED_BOOK)
+        if (isBook && stack.count != 1 || !isBook && !enchantment.value().isSupportedItem(stack)) return null
+        val enchantments = EnchantmentHelper.getEnchantmentsForCrafting(stack)
+        val level = minOf(Integer.SIZE - Integer.numberOfLeadingZeros(count), enchantment.value().maxLevel)
+        if (level <= enchantments.getLevel(enchantment) ||
+            enchantments.keySet().any { it != enchantment && !Enchantment.areCompatible(enchantment, it) }) return null
+
+        val result = if (stack.`is`(Items.BOOK)) stack.transmuteCopy(Items.ENCHANTED_BOOK) else stack.copy()
+        val next = ItemEnchantments.Mutable(enchantments)
+        next.set(enchantment, level)
+        EnchantmentHelper.setEnchantments(result, next.toImmutable())
+        return Manifestation(units(level), result)
+    }
+
+    private fun units(level: Int) = 1 shl (level - 1).coerceIn(0, 30)
+    private fun Holder<Enchantment>.id() = unwrapKey().orElse(null)?.identifier()
+
+    data class Extraction(val key: SpiritKey, val count: Int, val consumed: (Int) -> ItemStack)
+    data class Manifestation(val count: Int, val result: ItemStack)
 }

@@ -1,13 +1,8 @@
 {
   "required": true,
   "package": "jempasam.hexlink.mixin",
-  "compatibilityLevel": "JAVA_17",
-  "mixins": [
-    "LootManagerMixin",
-    "MsgShiftScrollSynMixin",
-    "ShiftScrollListenerMixin"
-  ],
-  "injectors": {
-    "defaultRequire": 1
-	}
+  "compatibilityLevel": "JAVA_25",
+  "mixins": ["ServerSpiritScroll"],
+  "client": ["ClientSpiritScroll"],
+  "injectors": {"defaultRequire": 1}
 }
