@@ -27,7 +27,7 @@ No addon-specific optional loader dependencies are declared.
 
 ### Pinned local build and verification inputs
 
-- `at.petrak.hexcasting:hexcasting:1.0.0+26.3.r35.2c710261421d` (pinned-base)
+- `at.petrak.hexcasting:hexcasting:1.0.0+26.3.r35.8c7ca0dc8cf1` (pinned-base)
 - `file:emi-port-forward-2.0.2+26.3+neoforge.jar` (compile-only-provider). [Exact publisher release](https://modrinth.com/mod/pf-emi/version/88eQm3EQ)
 
 ## Notices
